@@ -1,6 +1,8 @@
 ## Problem
 What this PR solves (1–2 lines).
 
+PR title format: `TDB-<number>: <short description>` (for example, `TDB-1: Window List and Booking Form`).
+
 ## Assumptions
 Gaps in the problem statement you had to fill, and what you decided.
 
