@@ -37,11 +37,15 @@ The hero artwork is an original local SVG at `public/tdb-pilgrimage.svg`; no off
 - `p4-my-bookings` — phone-based booking lookup and cancellation
 - `p5-accessibility-malayalam` — keyboard accessibility, focus management, and Malayalam
 
-## Keyboard-only walkthrough
+## Manual accessibility and Malayalam test
 
-1. Use `Tab` to reach the language selector, parking ground, visit date, and time-window buttons. Use the arrow keys to change the ground/date and `Space` or `Enter` to choose a window.
-2. Tab through the labelled booking fields, enter a name, mobile number, vehicle registration, and number of spaces, then press `Enter` on **Reserve my space**. The confirmation receives focus and is announced.
-3. Use the **My bookings** navigation link, enter the booking phone number, and submit the lookup. Tab to **Cancel booking** and press `Enter`; the confirmation dialog traps `Tab`, returns focus when dismissed, and can be dismissed with `Escape`.
-4. Change the language selector to Malayalam. Labels, buttons, dates, numbers, booking details, and the document language update; the choice is remembered in local storage.
+Start the app with `npm run dev` and open the URL printed by Vite. Use the keyboard for the following checks:
+
+1. Press `Tab` from the top of the page and verify the skip link is available. Continue to the language selector, parking ground, visit date, and time-window buttons. Use arrow keys to change selections and `Space` or `Enter` to choose a window.
+2. Tab through the labelled booking fields, enter a name, mobile number, vehicle registration, and number of spaces, then submit **Reserve my space** with `Enter`. Verify the success message receives focus and is announced.
+3. Open **My bookings**, look up the booking by phone number, and activate **Cancel booking**. Verify the confirmation dialog keeps keyboard focus inside, returns focus when dismissed, and closes with `Escape`.
+4. Change the language to Malayalam. Verify labels, buttons, dates, numbers, booking details, and the document language change. Refresh the page and verify Malayalam remains selected.
+
+Automated coverage for these flows is in `src/App.test.tsx`; run `npm test` and `npm run build` as described above.
 
 Parking schedules and booking times are displayed in India Standard Time (IST), independent of the device timezone.
