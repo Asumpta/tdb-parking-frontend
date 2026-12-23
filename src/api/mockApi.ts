@@ -97,6 +97,10 @@ function seedWindows(groundId: string, date: string): ParkingWindow[] {
   return slots;
 }
 
+function windowHasStarted(date: string, startTime: string): boolean {
+  return new Date(`${date}T${startTime}:00+05:30`).getTime() <= Date.now();
+}
+
 export function getGrounds(): Promise<Ground[]> {
   return network(() => grounds.map((ground) => ({ ...ground })));
 }
@@ -131,6 +135,9 @@ export function createBooking(request: BookingRequest, idempotencyKey: string): 
     if (request.spaces < 1 || request.spaces > parkingWindow.remainingSpaces) {
       throw new Error("There are not enough spaces left in this window.");
     }
+    if (windowHasStarted(request.date, parkingWindow.startTime)) {
+      throw new Error("This parking window has already started.");
+    }
 
     parkingWindow.remainingSpaces -= request.spaces;
     const booking: Booking = {
@@ -138,9 +145,50 @@ export function createBooking(request: BookingRequest, idempotencyKey: string): 
       id: `TDB-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       status: "confirmed",
       createdAt: new Date().toISOString(),
+      startTime: parkingWindow.startTime,
+      endTime: parkingWindow.endTime,
     };
     bookings.set(booking.id, booking);
     idempotentBookings.set(idempotencyKey, { fingerprint, booking });
     return { ...booking };
   }, true);
+}
+
+function normalizedPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
+}
+
+export function getBookings(phone: string): Promise<Booking[]> {
+  return network(() => {
+    const normalized = normalizedPhone(phone);
+    if (!/^[6-9]\d{9}$/.test(normalized)) throw new Error("Enter a valid 10-digit mobile number.");
+    return [...bookings.values()]
+      .filter((booking) => normalizedPhone(booking.phone) === normalized)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((booking) => ({ ...booking }));
+  });
+}
+
+export function cancelBooking(bookingId: string): Promise<Booking> {
+  return network(() => {
+    const booking = bookings.get(bookingId);
+    if (!booking) throw new Error("This booking could not be found.");
+    if (booking.status === "cancelled") return { ...booking };
+    if (windowHasStarted(booking.date, booking.startTime)) {
+      throw new Error("This parking window has already started and can no longer be cancelled.");
+    }
+
+    const parkingWindow = seedWindows(booking.groundId, booking.date).find(
+      (item) => item.id === booking.windowId,
+    );
+    if (!parkingWindow) throw new Error("The parking window could not be restored.");
+    parkingWindow.remainingSpaces = Math.min(
+      parkingWindow.capacity,
+      parkingWindow.remainingSpaces + booking.spaces,
+    );
+    const cancelled = { ...booking, status: "cancelled" as const };
+    bookings.set(bookingId, cancelled);
+    return { ...cancelled };
+  });
 }

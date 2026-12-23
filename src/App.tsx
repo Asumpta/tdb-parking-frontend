@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createBooking, getGrounds, getWindows } from "./api/mockApi";
+import { cancelBooking, createBooking, getBookings, getGrounds, getWindows } from "./api/mockApi";
 import type { Booking, BookingRequest, Ground, ParkingWindow } from "./api/types";
 import { useShareableFilters } from "./hooks/useShareableFilters";
 
@@ -13,13 +13,25 @@ function localDate(offset = 0): string {
 }
 
 function windowHasStarted(parkingWindow: ParkingWindow): boolean {
-  return new Date(`${parkingWindow.date}T${parkingWindow.startTime}`).getTime() <= Date.now();
+  return new Date(`${parkingWindow.date}T${parkingWindow.startTime}:00+05:30`).getTime() <= Date.now();
 }
 
 function formatDay(date: string): string {
-  return new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(
-    new Date(`${date}T12:00:00`),
-  );
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${date}T12:00:00+05:30`));
+}
+
+function formatTime(date: string, time: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(`${date}T${time}:00+05:30`));
 }
 
 function App() {
@@ -37,9 +49,17 @@ function App() {
   const [shareMessage, setShareMessage] = useState("");
   const [booking, setBooking] = useState<Booking | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", vehicle: "", spaces: "1" });
+  const [phoneSearch, setPhoneSearch] = useState("");
+  const [myBookings, setMyBookings] = useState<Booking[] | null>(null);
+  const [myBookingsLoading, setMyBookingsLoading] = useState(false);
+  const [myBookingsError, setMyBookingsError] = useState("");
+  const [pendingCancellation, setPendingCancellation] = useState<Booking | null>(null);
+  const [cancellingId, setCancellingId] = useState("");
+  const [cancellationError, setCancellationError] = useState("");
   const bookingLoadingRef = useRef(false);
   const bookingAttemptRef = useRef<BookingRequest | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
+  const cancellationDialogRef = useRef<HTMLElement>(null);
 
   async function loadGrounds() {
     setGroundLoading(true);
@@ -179,6 +199,50 @@ function App() {
     }
   }
 
+  async function searchMyBookings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const digits = phoneSearch.replace(/\D/g, "");
+    const normalized = digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
+    if (!/^[6-9]\d{9}$/.test(normalized)) {
+      setMyBookingsError("Enter a valid 10-digit mobile number.");
+      setMyBookings(null);
+      return;
+    }
+
+    setMyBookingsLoading(true);
+    setMyBookingsError("");
+    setCancellationError("");
+    try {
+      setMyBookings(await getBookings(phoneSearch));
+    } catch (error) {
+      setMyBookingsError(error instanceof Error ? error.message : "Your bookings could not be loaded. Try again.");
+      setMyBookings(null);
+    } finally {
+      setMyBookingsLoading(false);
+    }
+  }
+
+  async function confirmCancellation() {
+    if (!pendingCancellation) return;
+    const original = pendingCancellation;
+    setMyBookings((current) => current?.map((item) =>
+      item.id === original.id ? { ...item, status: "cancelled" } : item,
+    ) ?? null);
+    setCancellingId(original.id);
+    setPendingCancellation(null);
+    setCancellationError("");
+
+    try {
+      const result = await cancelBooking(original.id);
+      setMyBookings((current) => current?.map((item) => item.id === result.id ? result : item) ?? null);
+    } catch (error) {
+      setMyBookings((current) => current?.map((item) => item.id === original.id ? original : item) ?? null);
+      setCancellationError(error instanceof Error ? error.message : "Cancellation failed. Your booking is still active.");
+    } finally {
+      setCancellingId("");
+    }
+  }
+
   return (
     <div className="page">
       <header className="topbar">
@@ -281,7 +345,7 @@ function App() {
                   <span className="step-number">02</span>
                   <div><h3 id="windows-heading">Choose a time</h3><p>{ground ? `${ground.name} · ${formatDay(date)}` : formatDay(date)}</p></div>
                 </div>
-                <span className="availability-key"><i /> Spaces available</span>
+                <span className="availability-key"><i /> IST · Spaces available</span>
               </div>
 
               {loadError ? (
@@ -302,7 +366,7 @@ function App() {
                     return (
                       <div className={`window-card${selected ? " selected" : ""}${started || full ? " unavailable" : ""}`} key={item.id}>
                         <span className="window-icon" aria-hidden="true">◷</span>
-                        <span className="window-time">{item.startTime}<small>TO</small>{item.endTime}</span>
+                        <span className="window-time">{formatTime(item.date, item.startTime)}<small>TO</small>{formatTime(item.date, item.endTime)}</span>
                         <span className="window-spaces">{started ? "Already started" : full ? "Fully booked" : <><strong>{item.remainingSpaces}</strong> spaces left</>}</span>
                         <button
                           className={`choose-button${selected ? " chosen" : ""}`}
@@ -363,10 +427,76 @@ function App() {
           </div>
         </section>
 
-        <section className="quiet-promise" id="my-bookings"><span className="promise-mark" aria-hidden="true">✳</span><p><strong>Made for meaningful moments.</strong> The details, taken care of — so you can be fully present.</p><span className="promise-flourish" aria-hidden="true">✺</span></section>
+        <section className="my-bookings-section" id="my-bookings" aria-labelledby="my-bookings-heading">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">YOUR VISIT, KEPT CLOSE</p>
+              <h2 id="my-bookings-heading">My bookings</h2>
+              <p className="section-subtitle">Enter the phone number used to reserve your space.</p>
+            </div>
+            <span className="booking-search-mark" aria-hidden="true">✳</span>
+          </div>
+          <form className="booking-search-form" onSubmit={(event) => void searchMyBookings(event)}>
+            <div className="form-field">
+              <label htmlFor="booking-phone">PHONE NUMBER</label>
+              <input id="booking-phone" autoComplete="tel" inputMode="tel" value={phoneSearch} onChange={(event) => setPhoneSearch(event.target.value)} placeholder="10-digit mobile number" required />
+            </div>
+            <button className="book-button" type="submit" disabled={myBookingsLoading}>
+              {myBookingsLoading ? <><span className="spinner light" /> Looking…</> : <>Find my bookings <span aria-hidden="true">→</span></>}
+            </button>
+          </form>
+          {myBookingsError && <p className="form-error" role="alert">{myBookingsError}</p>}
+          {cancellationError && <p className="form-error cancellation-error" role="alert">{cancellationError}</p>}
+          {myBookings && myBookings.length === 0 && <div className="empty-bookings"><span aria-hidden="true">◷</span><p>No bookings found for this phone number.</p></div>}
+          {myBookings && myBookings.length > 0 && (
+            <div className="booking-results" aria-live="polite">
+              {myBookings.map((item) => {
+                const itemGround = grounds.find((candidate) => candidate.id === item.groundId);
+                const started = windowHasStarted({ ...item, capacity: 0, remainingSpaces: 0 });
+                return (
+                  <article className="booking-result" key={item.id}>
+                    <div className="booking-result-main">
+                      <div className="booking-result-icon" aria-hidden="true">⌖</div>
+                      <div>
+                        <h3>{itemGround?.name ?? item.groundId}</h3>
+                        <p>{formatDay(item.date)} <span>·</span> {formatTime(item.date, item.startTime)}–{formatTime(item.date, item.endTime)} IST</p>
+                        <p>{item.spaces} {item.spaces === 1 ? "space" : "spaces"} <span>·</span> {item.vehicle} <span>·</span> Ref. {item.id}</p>
+                      </div>
+                    </div>
+                    <div className="booking-result-action">
+                      <span className={`booking-status ${item.status}`}>{item.status === "confirmed" ? "Confirmed" : "Cancelled"}</span>
+                      {item.status === "confirmed" && started ? (
+                        <span className="cancel-reason">Window started · cannot cancel</span>
+                      ) : item.status === "confirmed" ? (
+                        <button className="cancel-button" type="button" disabled={cancellingId === item.id} onClick={() => {
+                          setPendingCancellation(item);
+                          setCancellationError("");
+                        }}>{cancellingId === item.id ? "Updating…" : "Cancel booking"}</button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <div className="quiet-promise"><span className="promise-mark" aria-hidden="true">✳</span><p><strong>Made for meaningful moments.</strong> The details, taken care of — so you can be fully present.</p><span className="promise-flourish" aria-hidden="true">✺</span></div>
+        </section>
       </main>
 
       <footer className="footer"><a className="footer-brand" href="#top">thiru<span>.</span></a><p>A thoughtful beginning to every pilgrimage.</p><span>TRAVANCORE DEVASWOM BOARD <i>·</i> KERALA</span></footer>
+      {pendingCancellation && (
+        <div className="dialog-backdrop">
+          <section className="cancel-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-dialog-title" aria-describedby="cancel-dialog-description" tabIndex={-1} ref={cancellationDialogRef}>
+            <span className="dialog-mark" aria-hidden="true">!</span>
+            <h2 id="cancel-dialog-title">Cancel this booking?</h2>
+            <p id="cancel-dialog-description">Your {pendingCancellation.spaces} {pendingCancellation.spaces === 1 ? "space" : "spaces"} at {grounds.find((item) => item.id === pendingCancellation.groundId)?.name} will be released.</p>
+            <div className="dialog-actions">
+              <button className="keep-booking-button" type="button" onClick={() => setPendingCancellation(null)}>Keep booking</button>
+              <button className="confirm-cancel-button" type="button" onClick={() => void confirmCancellation()}>Yes, cancel booking</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
