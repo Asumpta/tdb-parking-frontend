@@ -7,45 +7,60 @@ A React and TypeScript mock application for finding parking near pilgrimage grou
 - Node.js 20 or newer
 - npm
 
-## Start the app
+## Run and test the app
 
+1. From the repository root, install dependencies:
 ```sh
 npm install
+```
+
+2. Start the development server:
+```sh
 npm run dev
 ```
 
-Vite prints the local URL in the terminal (usually `http://localhost:5173`). Open it in a browser. Press `Ctrl+C` in the terminal to stop the development server.
+3. Open the local URL printed by Vite (usually `http://localhost:5173`). Press `Ctrl+C` in the terminal to stop the development server.
 
-The app uses an in-memory mock API with realistic latency and occasional failures; no backend or external service is required.
-
-## Run tests and build
-
+4. Run the automated tests:
 ```sh
 npm test
+```
+
+5. Type-check and create the production build:
+```sh
 npm run build
 ```
 
-`npm test` runs the Vitest test suite once. `npm run build` runs the TypeScript check and creates the production build in `dist/`.
+On Windows PowerShell, if `npm` is blocked by the execution policy, use `npm.cmd` in place of `npm` (for example, `npm.cmd run dev`).
+
+The app uses an in-memory mock API with realistic latency and occasional failures; no backend or external service is required. Mock bookings are lost when the page reloads.
 
 The banner image is bundled locally from `src/assets/tdb-pilgrimage.webp`; no external image service is required.
 
-## Assessment branches
+## Assessment steps and pull requests
 
-- `p1-window-list` — seeded parking windows and booking form
-- `p2-shareable-filters` — shareable ground/date filters and stale-response protection
-- `p3-safe-submit` — safe booking submission with idempotent retries
-- `p4-my-bookings` — phone-based booking lookup and cancellation
-- `p5-accessibility-malayalam` — keyboard accessibility, focus management, and Malayalam
+To test a specific assessment branch, check it out first, replacing the branch name as needed:
+```sh
+git switch p1-window-list
+```
 
-## Manual accessibility and Malayalam test
+Then run the app and tests using the steps above.
 
-Start the app with `npm run dev` and open the URL printed by Vite. Use the keyboard for the following checks:
+1. **P1 — Window list and booking form** · branch `p1-window-list` · [PR #1 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/1)<br />
+   Choose a ground and an upcoming date, select an available time, enter booking details, and reserve a space.
 
-1. Press `Tab` from the top of the page and verify the skip link is available. Continue to the language selector, parking ground, visit date, and time-window buttons. Use arrow keys to change selections and `Space` or `Enter` to choose a window.
-2. Tab through the labelled booking fields, enter a name, mobile number, vehicle registration, and number of spaces, then submit **Reserve my space** with `Enter`. Verify the success message receives focus and is announced.
-3. Open **My bookings**, look up the booking by phone number, and activate **Cancel booking**. Verify the confirmation dialog keeps keyboard focus inside, returns focus when dismissed, and closes with `Escape`.
-4. Change the language to Malayalam. Verify labels, buttons, dates, numbers, booking details, and the document language change. Refresh the page and verify Malayalam remains selected.
+2. **P2 — Shareable filters** · branch `p2-shareable-filters` · [PR #2 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/2)<br />
+   Change the ground and date, copy the visit link, open it, and verify the selections are restored. Use browser back and forward to check navigation.
 
-Automated coverage for these flows is in `src/App.test.tsx`; run `npm test` and `npm run build` as described above.
+3. **P3 — Safe submit** · branch `p3-safe-submit` · [PR #3 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/3)<br />
+   Submit a booking and, if a connection error occurs, use the retry action. Verify that a retry does not create a duplicate reservation.
+
+4. **P4 — My bookings and cancellation** · branch `p4-my-bookings` · [PR #4 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/4)<br />
+   Look up a reservation using its phone number, cancel it, and verify the cancelled status. Keep the page open between booking and lookup because mock bookings are in memory.
+
+5. **P5 — Accessibility and Malayalam** · branch `p5-accessibility-malayalam` · [PR #5 (open)](https://github.com/Asumpta/tdb-parking-frontend/pull/5)<br />
+   Use `Tab` from the top of the page to reach the skip link and form controls. Navigate with arrow keys and activate controls with `Enter` or `Space`. Switch to Malayalam and verify the labels, buttons, dates, numbers, and page language update; refresh to verify the language preference is retained.
+
+The automated suite covers the booking, filters, retry, lookup, cancellation, accessibility, and localization behavior. Run `npm test` and `npm run build` for the full checks above.
 
 Parking schedules and booking times are displayed in India Standard Time (IST), independent of the device timezone.
