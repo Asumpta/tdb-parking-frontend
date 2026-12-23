@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { configureMockApi, createBooking, getWindows, resetMockApi } from "./mockApi";
+import { cancelBooking, configureMockApi, createBooking, getBookings, getWindows, resetMockApi } from "./mockApi";
 
 describe("mock parking API", () => {
   afterEach(() => resetMockApi());
@@ -68,5 +68,32 @@ describe("mock parking API", () => {
 
     expect(refreshed.find((item) => item.id === window.id)?.remainingSpaces).toBe(window.remainingSpaces - 2);
     expect(retriedBooking.id).toMatch(/^TDB-/);
+  });
+
+  it("restores spaces on confirmed cancellation and leaves bookings active on failure", async () => {
+    configureMockApi({ latencyMs: [0, 0], failureRate: 0 });
+    const date = "2030-05-12";
+    const window = (await getWindows("sabarimala", date)).find((item) => item.remainingSpaces >= 2)!;
+    const booking = await createBooking({
+      groundId: "sabarimala",
+      windowId: window.id,
+      date,
+      name: "Anu",
+      phone: "9876543210",
+      vehicle: "KL 01 AB 1234",
+      spaces: 2,
+    }, "cancel-test");
+
+    configureMockApi({ failureRate: 1 });
+    await expect(cancelBooking(booking.id)).rejects.toThrow("connection was interrupted");
+    configureMockApi({ failureRate: 0 });
+    expect((await getBookings("+91 9876543210"))[0].status).toBe("confirmed");
+
+    const cancelled = await cancelBooking(booking.id);
+    expect(cancelled.status).toBe("cancelled");
+    expect((await getBookings("9876543210"))[0].status).toBe("cancelled");
+    expect((await getWindows("sabarimala", date)).find((item) => item.id === window.id)?.remainingSpaces).toBe(
+      window.remainingSpaces,
+    );
   });
 });

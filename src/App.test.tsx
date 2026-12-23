@@ -6,6 +6,8 @@ const api = vi.hoisted(() => ({
   getGrounds: vi.fn(),
   getWindows: vi.fn(),
   createBooking: vi.fn(),
+  getBookings: vi.fn(),
+  cancelBooking: vi.fn(),
 }));
 
 vi.mock("./api/mockApi", () => api);
@@ -37,6 +39,8 @@ function parkingWindow(groundId: string, date: string, startTime: string): Parki
 
 beforeEach(() => {
   api.getGrounds.mockResolvedValue(grounds);
+  api.getBookings.mockResolvedValue([]);
+  api.cancelBooking.mockResolvedValue({});
   api.getWindows.mockImplementation((groundId: string, date: string) =>
     Promise.resolve([parkingWindow(groundId, date, "09:00")]),
   );
@@ -49,6 +53,13 @@ afterEach(() => {
 });
 
 describe("shareable parking filters", () => {
+  it("labels the service as TDB Parking", () => {
+    render(<App />);
+
+    expect(screen.getByRole("link", { name: "TDB Parking home" })).toBeInTheDocument();
+    expect(screen.getByText("TRAVANCORE DEVASWOM BOARD", { selector: ".brand-name small" })).toBeInTheDocument();
+  });
+
   it("restores ground and date from a shared link and follows browser back navigation", async () => {
     const sharedDate = localDate(2);
     const previousDate = localDate(1);
@@ -108,6 +119,8 @@ describe("safe booking submission", () => {
       id: "TDB-TEST1",
       status: "confirmed",
       createdAt: new Date().toISOString(),
+      startTime: "16:00",
+      endTime: "18:00",
     };
     api.getWindows.mockImplementation((groundId: string, requestedDate: string) =>
       Promise.resolve([parkingWindow(groundId, requestedDate, "16:00")]),
@@ -122,7 +135,7 @@ describe("safe booking submission", () => {
     const chooseButton = await screen.findByRole("button", { name: "Choose" });
     fireEvent.click(chooseButton);
     fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "Anu" } });
-    fireEvent.change(screen.getByLabelText("PHONE NUMBER"), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByLabelText("PHONE NUMBER", { selector: "#visitor-phone" }), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText("VEHICLE REGISTRATION"), { target: { value: "KL 01 AB 1234" } });
 
     const nameInput = screen.getByLabelText("YOUR NAME");
@@ -137,5 +150,70 @@ describe("safe booking submission", () => {
     await waitFor(() => expect(api.createBooking).toHaveBeenCalledTimes(2));
     expect(api.createBooking.mock.calls[1][1]).toBe(api.createBooking.mock.calls[0][1]);
     expect(await screen.findByText("Your space is reserved, Anu.")).toBeInTheDocument();
+  });
+});
+
+describe("my bookings and cancellation", () => {
+  it("confirms cancellation, restores active state on failure, and then shows success", async () => {
+    const booking: Booking = {
+      id: "TDB-CANCEL",
+      groundId: "sabarimala",
+      windowId: "sabarimala-window",
+      date: localDate(2),
+      name: "Anu",
+      phone: "9876543210",
+      vehicle: "KL 01 AB 1234",
+      spaces: 2,
+      status: "confirmed",
+      createdAt: new Date().toISOString(),
+      startTime: "09:00",
+      endTime: "11:00",
+    };
+    api.getBookings.mockResolvedValue([booking]);
+    api.cancelBooking.mockRejectedValueOnce(new Error("The connection was interrupted."))
+      .mockResolvedValueOnce({ ...booking, status: "cancelled" });
+
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("PHONE NUMBER"), { target: { value: booking.phone } });
+    fireEvent.click(screen.getByRole("button", { name: /find my bookings/i }));
+    await waitFor(() => expect(document.querySelector(".booking-result")?.textContent).toContain("TDB-CANCEL"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep booking" }));
+    expect(api.cancelBooking).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("connection was interrupted");
+    expect(screen.getByText("Confirmed")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+    await waitFor(() => expect(screen.getByText("Cancelled")).toBeInTheDocument());
+    expect(api.cancelBooking).toHaveBeenCalledTimes(2);
+  });
+
+  it("explains why a started booking cannot be cancelled", async () => {
+    const booking: Booking = {
+      id: "TDB-STARTED",
+      groundId: "sabarimala",
+      windowId: "sabarimala-window",
+      date: localDate(),
+      name: "Anu",
+      phone: "9876543210",
+      vehicle: "KL 01 AB 1234",
+      spaces: 1,
+      status: "confirmed",
+      createdAt: new Date().toISOString(),
+      startTime: "00:00",
+      endTime: "02:00",
+    };
+    api.getBookings.mockResolvedValue([booking]);
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("PHONE NUMBER"), { target: { value: booking.phone } });
+    fireEvent.click(screen.getByRole("button", { name: /find my bookings/i }));
+
+    expect(await screen.findByText("Window started · cannot cancel")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel booking" })).not.toBeInTheDocument();
   });
 });
