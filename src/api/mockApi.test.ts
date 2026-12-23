@@ -20,7 +20,7 @@ describe("mock parking API", () => {
       phone: "9876543210",
       vehicle: "KL 01 AB 1234",
       spaces: 3,
-    });
+    }, "attempt-success");
 
     const refreshed = await getWindows("sabarimala", date);
     expect(refreshed.find((item) => item.id === available!.id)?.remainingSpaces).toBe(
@@ -42,7 +42,31 @@ describe("mock parking API", () => {
         phone: "9876543210",
         vehicle: "KL 01 AB 1234",
         spaces: available.remainingSpaces + 1,
-      }),
+      }, "attempt-too-many"),
     ).rejects.toThrow("There are not enough spaces");
+  });
+
+  it("returns the existing booking when a retry follows a lost response", async () => {
+    configureMockApi({ latencyMs: [0, 0], failureRate: 0 });
+    const date = "2030-05-12";
+    const window = (await getWindows("sabarimala", date)).find((item) => item.remainingSpaces >= 2)!;
+    const request = {
+      groundId: "sabarimala",
+      windowId: window.id,
+      date,
+      name: "Anu",
+      phone: "9876543210",
+      vehicle: "KL 01 AB 1234",
+      spaces: 2,
+    };
+    configureMockApi({ failureRate: 1 });
+
+    await expect(createBooking(request, "same-attempt")).rejects.toThrow("connection was interrupted");
+    configureMockApi({ failureRate: 0 });
+    const retriedBooking = await createBooking(request, "same-attempt");
+    const refreshed = await getWindows("sabarimala", date);
+
+    expect(refreshed.find((item) => item.id === window.id)?.remainingSpaces).toBe(window.remainingSpaces - 2);
+    expect(retriedBooking.id).toMatch(/^TDB-/);
   });
 });

@@ -35,6 +35,7 @@ const defaultConfig: MockApiConfig = { latencyMs: [200, 1500], failureRate: 0.2 
 let config = { ...defaultConfig };
 const inventory = new Map<string, ParkingWindow[]>();
 const bookings = new Map<string, Booking>();
+const idempotentBookings = new Map<string, { fingerprint: string; booking: Booking }>();
 
 export function configureMockApi(overrides: Partial<MockApiConfig>): void {
   config = { ...config, ...overrides };
@@ -44,21 +45,25 @@ export function resetMockApi(): void {
   config = { ...defaultConfig };
   inventory.clear();
   bookings.clear();
+  idempotentBookings.clear();
 }
 
-function network<T>(operation: () => T): Promise<T> {
+function network<T>(operation: () => T, mayLoseResponseAfterCommit = false): Promise<T> {
   const [minimum, maximum] = config.latencyMs;
   const delay = minimum + Math.random() * (maximum - minimum);
 
   return new Promise((resolve, reject) => {
     window.setTimeout(() => {
-      if (Math.random() < config.failureRate) {
+      const shouldFail = Math.random() < config.failureRate;
+      if (shouldFail && !mayLoseResponseAfterCommit) {
         reject(new Error("The connection was interrupted. Please try again."));
         return;
       }
 
       try {
-        resolve(operation());
+        const result = operation();
+        if (shouldFail) reject(new Error("The connection was interrupted. Please try again."));
+        else resolve(result);
       } catch (error) {
         reject(error);
       }
@@ -106,8 +111,18 @@ export function getWindows(groundId: string, date: string): Promise<ParkingWindo
   });
 }
 
-export function createBooking(request: BookingRequest): Promise<Booking> {
+export function createBooking(request: BookingRequest, idempotencyKey: string): Promise<Booking> {
   return network(() => {
+    if (!idempotencyKey.trim()) throw new Error("A booking attempt identifier is required.");
+    const fingerprint = JSON.stringify(request);
+    const previous = idempotentBookings.get(idempotencyKey);
+    if (previous) {
+      if (previous.fingerprint !== fingerprint) {
+        throw new Error("This booking attempt was already submitted with different details.");
+      }
+      return { ...previous.booking };
+    }
+
     const parkingWindow = seedWindows(request.groundId, request.date).find(
       (item) => item.id === request.windowId,
     );
@@ -125,6 +140,7 @@ export function createBooking(request: BookingRequest): Promise<Booking> {
       createdAt: new Date().toISOString(),
     };
     bookings.set(booking.id, booking);
+    idempotentBookings.set(idempotencyKey, { fingerprint, booking });
     return { ...booking };
-  });
+  }, true);
 }
