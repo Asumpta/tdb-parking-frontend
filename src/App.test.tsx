@@ -64,6 +64,27 @@ describe("shareable parking filters", () => {
     expect(screen.getByText("PILGRIM VEHICLE PARKING", { selector: ".brand-name small" })).toBeInTheDocument();
   });
 
+  it("keeps time-slot skeletons visible until ground and window data load", async () => {
+    let resolveGrounds!: (result: Ground[]) => void;
+    let resolveWindows!: (result: ParkingWindow[]) => void;
+    api.getGrounds.mockImplementation(() => new Promise<Ground[]>((resolve) => { resolveGrounds = resolve; }));
+    api.getWindows.mockImplementation(() => new Promise<ParkingWindow[]>((resolve) => { resolveWindows = resolve; }));
+    render(<App />);
+
+    expect(document.querySelector(".ground-loading-skeleton")).toBeInTheDocument();
+    expect(document.querySelectorAll(".window-skeleton")).toHaveLength(4);
+    expect(document.querySelector(".empty-state")).not.toBeInTheDocument();
+
+    await act(async () => resolveGrounds(grounds));
+    await waitFor(() => expect(resolveWindows).toBeTypeOf("function"));
+    expect(document.querySelectorAll(".window-skeleton")).toHaveLength(4);
+
+    const date = (screen.getByLabelText("DATE OF VISIT") as HTMLInputElement).value;
+    await act(async () => resolveWindows([parkingWindow("sabarimala", date, "16:00")]));
+    expect(await screen.findByRole("listitem")).toBeInTheDocument();
+    expect(document.querySelector(".window-skeleton")).not.toBeInTheDocument();
+  });
+
   it("restores ground and date from a shared link and follows browser back navigation", async () => {
     const sharedDate = localDate(2);
     const previousDate = localDate(1);

@@ -401,7 +401,7 @@ function App() {
 
               <label className="field-label" htmlFor="ground">{t.groundLabel}</label>
               {groundLoading ? (
-                <div className="loading-line" role="status">{t.loadingGrounds}</div>
+                <div className="ground-loading-skeleton" role="status" aria-label={t.loadingGrounds}><span aria-hidden="true" /></div>
               ) : (
                 <select id="ground" className="select-control" value={groundId} onChange={(event) => {
                   updateGround(event.target.value);
@@ -448,8 +448,17 @@ function App() {
                   <span className="error-mark" aria-hidden="true">!</span><p>{loadError}</p>
                   <button className="text-button" onClick={() => grounds.length ? setWindowsRetry((current) => current + 1) : void loadGrounds()}>{t.tryAgain}</button>
                 </div>
-              ) : windowsLoading ? (
-                <div className="windows-loading" role="status"><span className="spinner" />{t.loadingWindows}</div>
+              ) : groundLoading || windowsLoading ? (
+                <div className="windows-loading" role="status" aria-label={t.loadingWindows}>
+                  {Array.from({ length: 4 }, (_, index) => (
+                    <div className="window-skeleton" aria-hidden="true" key={index}>
+                      <span className="skeleton-icon" />
+                      <span className="skeleton-time" />
+                      <span className="skeleton-spaces" />
+                      <span className="skeleton-button" />
+                    </div>
+                  ))}
+                </div>
               ) : windows.length === 0 ? (
                 <div className="empty-state"><span aria-hidden="true">◷</span><h4>{t.noWindowsTitle}</h4><p>{t.noWindowsText}</p></div>
               ) : (
