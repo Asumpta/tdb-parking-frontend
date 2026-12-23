@@ -1,4 +1,4 @@
-# Thiru — Pilgrim parking
+# TDB Parking — Travancore Devaswom Board
 
 A React and TypeScript mock application for finding parking near pilgrimage grounds, booking a time window, and managing reservations.
 

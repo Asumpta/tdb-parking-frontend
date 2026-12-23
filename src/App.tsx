@@ -246,9 +246,9 @@ function App() {
   return (
     <div className="page">
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="Thiru home">
-          <span className="brand-mark" aria-hidden="true">t</span>
-          <span className="brand-name">thiru<span>.</span><small>PILGRIM PARKING</small></span>
+        <a className="brand" href="#top" aria-label="TDB Parking home">
+          <span className="brand-mark" aria-hidden="true">TDB</span>
+          <span className="brand-name">TDB Parking<span>.</span><small>TRAVANCORE DEVASWOM BOARD</small></span>
         </a>
         <nav className="topnav" aria-label="Main navigation">
           <a className="nav-link active" href="#find-parking">Find parking</a>
@@ -483,7 +483,7 @@ function App() {
         </section>
       </main>
 
-      <footer className="footer"><a className="footer-brand" href="#top">thiru<span>.</span></a><p>A thoughtful beginning to every pilgrimage.</p><span>TRAVANCORE DEVASWOM BOARD <i>·</i> KERALA</span></footer>
+      <footer className="footer"><a className="footer-brand" href="#top">TDB<span>.</span></a><p>A thoughtful beginning to every pilgrimage.</p><span>TRAVANCORE DEVASWOM BOARD <i>·</i> KERALA</span></footer>
       {pendingCancellation && (
         <div className="dialog-backdrop">
           <section className="cancel-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-dialog-title" aria-describedby="cancel-dialog-description" tabIndex={-1} ref={cancellationDialogRef}>
