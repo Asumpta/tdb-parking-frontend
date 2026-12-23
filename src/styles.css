@@ -90,6 +90,13 @@ a { color: inherit; text-decoration: none; }
 .section-heading .eyebrow { margin-bottom: 8px; }
 .section-heading h2 { margin: 0 0 5px; color: #254637; font: 500 29px var(--serif); letter-spacing: -.025em; }
 .section-subtitle { margin: 0; color: #7d8980; font-size: 11px; }
+.section-actions { display: flex; align-items: center; gap: 22px; }
+.share-button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid #e0e7de; border-radius: 3px; background: #fff; color: #49644f; font-size: 9px; transition: border .15s, background .15s; }
+.share-button:hover:not(:disabled) { border-color: #aebfab; background: #f8faf7; }
+.share-button > span { color: #a28a62; font-size: 13px; }
+.share-button:disabled { color: #9ca49c; cursor: not-allowed; }
+.share-message { min-height: 0; margin: -18px 0 13px; color: #55765b; font-size: 9px; text-align: right; }
+.share-message:empty { display: none; }
 .step-indicator { display: flex; align-items: center; gap: 11px; padding-bottom: 5px; color: #9ca59c; font-size: 9px; }
 .step-indicator span:first-child { color: #355b48; font-weight: 700; }
 .step-indicator i { width: 38px; height: 1px; background: #d9dfd7; }
@@ -218,6 +225,7 @@ a { color: inherit; text-decoration: none; }
   .form-submit { align-items: flex-start; flex-direction: column; }
   .form-submit .book-button { width: 100%; }
   .section-heading h2 { font-size: 26px; }
+  .section-actions { gap: 0; }
   .section-subtitle { max-width: 280px; line-height: 1.6; }
   .footer { flex-wrap: wrap; gap: 4px 12px; padding: 14px 0; }
   .footer p { flex: 1; text-align: right; }
