@@ -30,6 +30,8 @@ export interface Booking extends BookingRequest {
   id: string;
   status: "confirmed" | "cancelled";
   createdAt: string;
+  startTime: string;
+  endTime: string;
 }
 
 export interface MockApiConfig {
