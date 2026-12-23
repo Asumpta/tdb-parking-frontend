@@ -38,6 +38,8 @@ function parkingWindow(groundId: string, date: string, startTime: string): Parki
 }
 
 beforeEach(() => {
+  window.localStorage.removeItem("tdb-parking-language");
+  document.documentElement.lang = "en";
   api.getGrounds.mockResolvedValue(grounds);
   api.getBookings.mockResolvedValue([]);
   api.cancelBooking.mockResolvedValue({});
@@ -49,6 +51,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.removeItem("tdb-parking-language");
+  document.documentElement.lang = "en";
   window.history.replaceState({}, "", "/");
 });
 
@@ -143,6 +147,7 @@ describe("safe booking submission", () => {
     await waitFor(() => expect(api.createBooking).toHaveBeenCalledTimes(2));
     expect(api.createBooking.mock.calls[1][1]).toBe(api.createBooking.mock.calls[0][1]);
     expect(await screen.findByText("Your space is reserved, Anu.")).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".success-message")));
   });
 });
 
@@ -172,7 +177,14 @@ describe("my bookings and cancellation", () => {
     await waitFor(() => expect(document.querySelector(".booking-result")?.textContent).toContain("TDB-CANCEL"));
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Yes, cancel booking" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Yes, cancel booking" }), { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep booking" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep booking" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel booking" })));
     expect(api.cancelBooking).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
@@ -184,6 +196,35 @@ describe("my bookings and cancellation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
     await waitFor(() => expect(screen.getByText("Cancelled")).toBeInTheDocument());
     expect(api.cancelBooking).toHaveBeenCalledTimes(2);
+  });
+
+  describe("Malayalam accessibility", () => {
+    it("identifies the service as TDB Parking and uses its local original illustration", async () => {
+      render(<App />);
+
+      expect(await screen.findAllByRole("link", { name: "TDB Parking home" })).toHaveLength(2);
+      expect(screen.getByRole("img", { name: /original illustration of a Kerala temple/i })).toHaveAttribute(
+        "src",
+        "/tdb-pilgrimage.svg",
+      );
+    });
+
+    it("translates the interface and remembers the selected language", async () => {
+      const { unmount } = render(<App />);
+      const englishDay = document.querySelector(".selected-day")?.textContent;
+      const languageControl = await screen.findByRole("combobox", { name: "Language" });
+      fireEvent.change(languageControl, { target: { value: "ml" } });
+
+      expect(await screen.findByRole("heading", { name: "എന്റെ ബുക്കിംഗുകൾ" })).toBeInTheDocument();
+      expect(document.documentElement.lang).toBe("ml");
+      expect(window.localStorage.getItem("tdb-parking-language")).toBe("ml");
+      expect(document.querySelector(".selected-day")?.textContent).not.toBe(englishDay);
+
+      unmount();
+      render(<App />);
+      expect(await screen.findByRole("combobox", { name: "ഭാഷ" })).toHaveValue("ml");
+      expect(screen.getByRole("button", { name: /ബുക്കിംഗുകൾ കണ്ടെത്തുക/i })).toBeInTheDocument();
+    });
   });
 
   it("explains why a started booking cannot be cancelled", async () => {
