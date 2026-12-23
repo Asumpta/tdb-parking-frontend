@@ -13,8 +13,8 @@ export function useLanguage() {
   useEffect(() => {
     document.documentElement.lang = language;
     document.title = language === "ml"
-      ? "TDB പാർക്കിംഗ് — തിരുവിതാംകൂർ ദേവസ്വം ബോർഡ്"
-      : "TDB Parking — Travancore Devaswom Board";
+      ? "TDB പാർക്കിംഗ് — തീർത്ഥാടക വാഹന പാർക്കിംഗ്"
+      : "TDB Parking — Pilgrim Vehicle Parking";
     window.localStorage.setItem(STORAGE_KEY, language);
   }, [language]);
 

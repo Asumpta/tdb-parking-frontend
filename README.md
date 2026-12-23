@@ -1,6 +1,6 @@
-# TDB Parking — Travancore Devaswom Board
+# TDB Parking — Pilgrim Vehicle Parking
 
-A React and TypeScript mock application for finding parking near pilgrimage grounds, booking a time window, and managing reservations for Travancore Devaswom Board pilgrim visits.
+A React and TypeScript mock application for finding parking near pilgrimage grounds, booking a time window, and managing reservations for pilgrim visits.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ npm run build
 
 `npm test` runs the Vitest test suite once. `npm run build` runs the TypeScript check and creates the production build in `dist/`.
 
-The hero artwork is an original local SVG at `public/tdb-pilgrimage.svg`; no official logo or third-party photo is copied.
+The banner image is bundled locally from `src/assets/tdb-pilgrimage.webp`; no external image service is required.
 
 ## Assessment branches
 

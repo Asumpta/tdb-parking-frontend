@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import pilgrimageImage from "./assets/tdb-pilgrimage.webp";
 import { cancelBooking, createBooking, getBookings, getGrounds, getWindows } from "./api/mockApi";
+import { isValidMobileNumber } from "./api/phoneNumber";
+import { isValidVisitorName } from "./api/visitorName";
 import type { Booking, BookingRequest, Ground, ParkingWindow } from "./api/types";
 import { useShareableFilters } from "./hooks/useShareableFilters";
 import { useLanguage } from "./hooks/useLanguage";
@@ -190,12 +193,15 @@ function App() {
     if (!selectedWindow || windowHasStarted(selectedWindow)) return;
 
     if (!bookingAttemptRef.current) {
-      const phoneDigits = form.phone.replace(/\D/g, "");
       if (!form.name.trim()) {
         setBookingError(t.nameRequired);
         return;
       }
-      if (!/^(?:91)?[6-9]\d{9}$/.test(phoneDigits)) {
+      if (!isValidVisitorName(form.name)) {
+        setBookingError(t.nameInvalid);
+        return;
+      }
+      if (!isValidMobileNumber(form.phone)) {
         setBookingError(t.phoneInvalid);
         return;
       }
@@ -273,9 +279,7 @@ function App() {
 
   async function searchMyBookings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const digits = phoneSearch.replace(/\D/g, "");
-    const normalized = digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
-    if (!/^[6-9]\d{9}$/.test(normalized)) {
+    if (!isValidMobileNumber(phoneSearch)) {
       setMyBookingsError(t.phoneInvalid);
       setMyBookings(null);
       return;
@@ -345,16 +349,32 @@ function App() {
       <main id="main-content">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow"><span className="eyebrow-rule" /> {t.heroEyebrow}</p>
+            <div className="hero-brand-lockup">
+              <span className="hero-brand-seal" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <circle cx="24" cy="24" r="21" />
+                  <path d="M14 34h20M17 34V23h14v11M15 23l9-8 9 8M21 34v-7h6v7M20 19h8" />
+                  <path d="M23 14v-3h2v3" />
+                </svg>
+              </span>
+              <span className="hero-brand-text">
+                <strong>TDB Parking</strong>
+                <small>{t.brandTag}</small>
+              </span>
+            </div>
             <h1>{t.heroLineOne}<br /><em>{t.heroEmphasis}</em>{t.heroLineTwo ? ` ${t.heroLineTwo}` : ""}</h1>
             <p className="hero-description">
-              {t.heroDescription}
+              <strong>{t.heroLead}</strong>
+              <span>{t.heroDescription}</span>
             </p>
-            <a className="hero-cta" href="#find-parking">{t.heroCta} <span aria-hidden="true">↘</span></a>
-            <div className="hero-note"><span className="note-icon" aria-hidden="true">✳</span> {t.heroNote}</div>
+            <a className="hero-cta" href="#find-parking">{t.heroCta} <span aria-hidden="true">↗</span></a>
+            <div className="hero-note">
+              <span className="note-icon" aria-hidden="true">✦</span>
+              <span className="hero-note-copy"><strong>{t.heroEyebrow}</strong><small>{t.heroNote}</small></span>
+            </div>
           </div>
           <div className="hero-art">
-            <img className="hero-illustration" src="/tdb-pilgrimage.svg" alt={t.artLabel} />
+            <img className="hero-illustration" src={pilgrimageImage} alt={t.artLabel} />
           </div>
         </section>
 
@@ -470,7 +490,7 @@ function App() {
                     </div>
                     <div className="form-field">
                       <label htmlFor="visitor-phone">{t.phoneNumber}</label>
-                      <input id="visitor-phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(event) => updateForm("phone", event.target.value)} placeholder={t.phonePlaceholder} required disabled={bookingLoading || attemptPending} />
+                      <input id="visitor-phone" type="tel" autoComplete="tel" inputMode="numeric" maxLength={10} value={form.phone} onChange={(event) => updateForm("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={t.phonePlaceholder} required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
                       <label htmlFor="visitor-vehicle">{t.vehicleRegistration}</label>
@@ -514,7 +534,7 @@ function App() {
           <form className="booking-search-form" onSubmit={(event) => void searchMyBookings(event)}>
             <div className="form-field">
               <label htmlFor="booking-phone">{t.phoneNumber}</label>
-              <input id="booking-phone" autoComplete="tel" inputMode="tel" value={phoneSearch} onChange={(event) => setPhoneSearch(event.target.value)} placeholder={t.phonePlaceholder} required />
+              <input id="booking-phone" type="tel" autoComplete="tel" inputMode="numeric" maxLength={10} value={phoneSearch} onChange={(event) => setPhoneSearch(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={t.phonePlaceholder} required />
             </div>
             <button className="book-button" type="submit" disabled={myBookingsLoading}>
               {myBookingsLoading ? <><span className="spinner light" /> {t.searching}</> : <>{t.findBookings} <span aria-hidden="true">→</span></>}

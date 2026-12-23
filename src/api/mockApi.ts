@@ -1,4 +1,6 @@
 import type { Booking, BookingRequest, Ground, MockApiConfig, ParkingWindow } from "./types";
+import { invalidMobileNumberMessage, isValidMobileNumber, normalizeMobileNumber } from "./phoneNumber";
+import { invalidVisitorNameMessage, isValidVisitorName } from "./visitorName";
 
 const grounds: Ground[] = [
   {
@@ -117,6 +119,8 @@ export function getWindows(groundId: string, date: string): Promise<ParkingWindo
 
 export function createBooking(request: BookingRequest, idempotencyKey: string): Promise<Booking> {
   return network(() => {
+    if (!isValidVisitorName(request.name)) throw new Error(invalidVisitorNameMessage);
+    if (!isValidMobileNumber(request.phone)) throw new Error(invalidMobileNumberMessage);
     if (!idempotencyKey.trim()) throw new Error("A booking attempt identifier is required.");
     const fingerprint = JSON.stringify(request);
     const previous = idempotentBookings.get(idempotencyKey);
@@ -154,17 +158,12 @@ export function createBooking(request: BookingRequest, idempotencyKey: string): 
   }, true);
 }
 
-function normalizedPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  return digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
-}
-
 export function getBookings(phone: string): Promise<Booking[]> {
   return network(() => {
-    const normalized = normalizedPhone(phone);
-    if (!/^[6-9]\d{9}$/.test(normalized)) throw new Error("Enter a valid 10-digit mobile number.");
+    const normalized = normalizeMobileNumber(phone);
+    if (!isValidMobileNumber(normalized)) throw new Error(invalidMobileNumberMessage);
     return [...bookings.values()]
-      .filter((booking) => normalizedPhone(booking.phone) === normalized)
+      .filter((booking) => normalizeMobileNumber(booking.phone) === normalized)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
       .map((booking) => ({ ...booking }));
   });

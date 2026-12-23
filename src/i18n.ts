@@ -1,7 +1,10 @@
+import { invalidMobileNumberMessage } from "./api/phoneNumber";
+import { invalidVisitorNameMessage } from "./api/visitorName";
+
 export type Language = "en" | "ml";
 
 const en = {
-  brandTag: "TRAVANCORE DEVASWOM BOARD",
+  brandTag: "PILGRIM VEHICLE PARKING",
   home: "TDB Parking home",
   skipToContent: "Skip to content",
   languageLabel: "Language",
@@ -9,13 +12,14 @@ const en = {
   navBookings: "My bookings",
   help: "Here to help",
   heroEyebrow: "A LITTLE MORE PEACE IN EVERY JOURNEY",
-  heroLineOne: "Arrive with",
-  heroEmphasis: "a lighter",
-  heroLineTwo: "heart.",
-  heroDescription: "Your pilgrimage deserves a peaceful beginning. Find a space, book in a few moments, and focus on what matters.",
-  heroCta: "Find your parking",
+  heroLineOne: "Arrive with a",
+  heroEmphasis: "lighter heart.",
+  heroLineTwo: "",
+  heroLead: "Your pilgrimage deserves a peaceful beginning.",
+  heroDescription: "Reserve your parking space in advance for Sabarimala, Guruvayur, Padmanabhaswamy and major Kerala shrines.",
+  heroCta: "Book your parking space",
   heroNote: "Thoughtfully planned for your visit",
-  artLabel: "Original illustration of a Kerala temple, palms, hills, and pilgrim parking",
+  artLabel: "Illustration of a Kerala temple complex, palms, hills, and pilgrim vehicles in a parking area",
   artCountry: "GOD'S OWN COUNTRY",
   artStamp: "A JOURNEY WELL BEGUN",
   findEyebrow: "YOUR VISIT, YOUR WAY",
@@ -59,7 +63,8 @@ const en = {
   vehiclePlaceholder: "e.g. KL 01 AB 1234",
   numberSpaces: "NUMBER OF SPACES",
   nameRequired: "Enter your name to continue.",
-  phoneInvalid: "Enter a valid 10-digit mobile number.",
+  nameInvalid: invalidVisitorNameMessage,
+  phoneInvalid: invalidMobileNumberMessage,
   vehicleRequired: "Enter your vehicle registration to continue.",
   spacesInvalid: "Choose between 1 and {count} spaces.",
   attemptRestoreError: "The booking attempt could not be restored. Please review your details.",
@@ -95,7 +100,7 @@ const en = {
   madeForMoments: "Made for meaningful moments.",
   promise: "The details, taken care of — so you can be fully present.",
   footerTagline: "A thoughtful beginning to every pilgrimage.",
-  footerBoard: "TRAVANCORE DEVASWOM BOARD",
+  footerBoard: "PILGRIM VEHICLE PARKING",
   footerRegion: "KERALA",
   groundSabarimala: "Sabarimala",
   groundGuruvayur: "Guruvayur",
@@ -120,7 +125,7 @@ const en = {
 } as const;
 
 const ml: Record<keyof typeof en, string> = {
-  brandTag: "തിരുവിതാംകൂർ ദേവസ്വം ബോർഡ്",
+  brandTag: "തീർത്ഥാടക വാഹന പാർക്കിംഗ്",
   home: "TDB പാർക്കിംഗ് ഹോം",
   skipToContent: "പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക",
   languageLabel: "ഭാഷ",
@@ -131,10 +136,11 @@ const ml: Record<keyof typeof en, string> = {
   heroLineOne: "സമാധാനത്തോടെ",
   heroEmphasis: "എത്തിച്ചേരൂ",
   heroLineTwo: "",
-  heroDescription: "നിങ്ങളുടെ തീർത്ഥാടനം ശാന്തമായി തുടങ്ങട്ടെ. ഒരു സ്ഥലം കണ്ടെത്തി ബുക്ക് ചെയ്ത് പ്രധാനപ്പെട്ട കാര്യങ്ങളിൽ ശ്രദ്ധിക്കൂ.",
-  heroCta: "പാർക്കിംഗ് കണ്ടെത്തുക",
+  heroLead: "നിങ്ങളുടെ തീർത്ഥാടനം ശാന്തമായി തുടങ്ങട്ടെ.",
+  heroDescription: "ശബരിമല, ഗുരുവായൂർ, പത്മനാഭസ്വാമി ക്ഷേത്രം ഉൾപ്പെടെയുള്ള പ്രധാന തീർത്ഥാടന കേന്ദ്രങ്ങളിൽ പാർക്കിംഗ് മുൻകൂട്ടി ബുക്ക് ചെയ്യൂ.",
+  heroCta: "പാർക്കിംഗ് സ്ഥലം ബുക്ക് ചെയ്യൂ",
   heroNote: "നിങ്ങളുടെ സന്ദർശനത്തിനായി കരുതലോടെ",
-  artLabel: "കേരളത്തിലെ ക്ഷേത്രം, തെങ്ങുകൾ, മലനിരകൾ, തീർത്ഥാടകരുടെ പാർക്കിംഗ് എന്നിവയുടെ ചിത്രം",
+  artLabel: "കേരളത്തിലെ ക്ഷേത്ര സമുച്ചയം, തെങ്ങുകൾ, മലനിരകൾ, തീർത്ഥാടകരുടെ വാഹന പാർക്കിംഗ് എന്നിവയുടെ ചിത്രം",
   artCountry: "ദൈവത്തിന്റെ സ്വന്തം നാട്",
   artStamp: "നല്ലൊരു യാത്രയുടെ തുടക്കം",
   findEyebrow: "നിങ്ങളുടെ സന്ദർശനം, നിങ്ങളുടെ സൗകര്യം",
@@ -178,7 +184,8 @@ const ml: Record<keyof typeof en, string> = {
   vehiclePlaceholder: "ഉദാ. KL 01 AB 1234",
   numberSpaces: "വേണ്ട സ്ഥലങ്ങളുടെ എണ്ണം",
   nameRequired: "തുടരാൻ നിങ്ങളുടെ പേര് നൽകുക.",
-  phoneInvalid: "ശരിയായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.",
+  nameInvalid: "പേരിൽ അക്ഷരങ്ങൾ, ഇടവിടുകൾ, അപ്പോസ്ട്രോഫികൾ എന്നിവ മാത്രം ഉപയോഗിക്കുക.",
+  phoneInvalid: "5 മുതൽ 9 വരെയുള്ള അക്കത്തിൽ തുടങ്ങുന്ന ശരിയായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.",
   vehicleRequired: "വാഹന രജിസ്ട്രേഷൻ നമ്പർ നൽകുക.",
   spacesInvalid: "1 മുതൽ {count} വരെ സ്ഥലങ്ങൾ തിരഞ്ഞെടുക്കുക.",
   attemptRestoreError: "ബുക്കിംഗ് ശ്രമം വീണ്ടെടുക്കാനായില്ല. വിവരങ്ങൾ പരിശോധിക്കുക.",
@@ -214,7 +221,7 @@ const ml: Record<keyof typeof en, string> = {
   madeForMoments: "അർത്ഥവത്തായ നിമിഷങ്ങൾക്കായി.",
   promise: "വിശദാംശങ്ങൾ ഞങ്ങൾ നോക്കിക്കൊള്ളാം — നിങ്ങൾക്ക് പൂർണ്ണമായി സന്നിഹിതരാകാം.",
   footerTagline: "ഓരോ തീർത്ഥാടനത്തിനും കരുതലോടെയുള്ള തുടക്കം.",
-  footerBoard: "തിരുവിതാംകൂർ ദേവസ്വം ബോർഡ്",
+  footerBoard: "തീർത്ഥാടക വാഹന പാർക്കിംഗ്",
   footerRegion: "കേരളം",
   groundSabarimala: "ശബരിമല",
   groundGuruvayur: "ഗുരുവായൂർ",
@@ -253,7 +260,8 @@ export function localizeError(error: unknown, language: Language, fallback: stri
     "This parking window has already started and can no longer be cancelled.": ml.errorCancelStarted,
     "This booking could not be found.": ml.errorBookingNotFound,
     "The parking window could not be restored.": ml.errorWindowRestore,
-    "Enter a valid 10-digit mobile number.": ml.phoneInvalid,
+    [invalidVisitorNameMessage]: ml.nameInvalid,
+    [invalidMobileNumberMessage]: ml.phoneInvalid,
   };
   return messages[error.message] || fallback;
 }

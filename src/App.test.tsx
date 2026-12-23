@@ -61,7 +61,7 @@ describe("shareable parking filters", () => {
     render(<App />);
 
     expect(screen.getAllByRole("link", { name: "TDB Parking home" })).toHaveLength(2);
-    expect(screen.getByText("TRAVANCORE DEVASWOM BOARD", { selector: ".brand-name small" })).toBeInTheDocument();
+    expect(screen.getByText("PILGRIM VEHICLE PARKING", { selector: ".brand-name small" })).toBeInTheDocument();
   });
 
   it("restores ground and date from a shared link and follows browser back navigation", async () => {
@@ -110,14 +110,77 @@ describe("shareable parking filters", () => {
   });
 });
 
+describe("mobile number validation", () => {
+  it("limits booking phone input to ten digits and rejects prefixes 1 through 4", async () => {
+    const date = localDate(1);
+    api.getWindows.mockImplementation((groundId: string, requestedDate: string) =>
+      Promise.resolve([parkingWindow(groundId, requestedDate, "16:00")]),
+    );
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("DATE OF VISIT"), { target: { value: date } });
+    await waitFor(() => expect(document.querySelector(".window-time")?.textContent).toContain("16:00"));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose" }));
+
+    fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "Anu" } });
+    const phoneInput = screen.getByLabelText("PHONE NUMBER", { selector: "#visitor-phone" });
+    fireEvent.change(phoneInput, { target: { value: "4123456789012" } });
+    expect(phoneInput).toHaveValue("4123456789");
+    fireEvent.change(screen.getByLabelText("VEHICLE REGISTRATION"), { target: { value: "KL 01 AB 1234" } });
+
+    const bookingForm = screen.getByLabelText("YOUR NAME").closest("form");
+    if (!bookingForm) throw new Error("The booking form was not rendered.");
+    fireEvent.submit(bookingForm);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("starting with 5 to 9");
+    expect(api.createBooking).not.toHaveBeenCalled();
+  });
+
+  it("limits booking lookup phone input to ten digits and rejects prefixes 1 through 4", async () => {
+    render(<App />);
+
+    const phoneInput = await screen.findByLabelText("PHONE NUMBER");
+    fireEvent.change(phoneInput, { target: { value: "4123456789012" } });
+    expect(phoneInput).toHaveValue("4123456789");
+    fireEvent.click(screen.getByRole("button", { name: /find my bookings/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("starting with 5 to 9");
+    expect(api.getBookings).not.toHaveBeenCalled();
+  });
+});
+
+describe("visitor name validation", () => {
+  it("rejects digits and punctuation in the booking name", async () => {
+    const date = localDate(1);
+    api.getWindows.mockImplementation((groundId: string, requestedDate: string) =>
+      Promise.resolve([parkingWindow(groundId, requestedDate, "16:00")]),
+    );
+    render(<App />);
+
+    fireEvent.change(await screen.findByLabelText("DATE OF VISIT"), { target: { value: date } });
+    await waitFor(() => expect(document.querySelector(".window-time")?.textContent).toContain("16:00"));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose" }));
+    fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "John123" } });
+    fireEvent.change(screen.getByLabelText("PHONE NUMBER", { selector: "#visitor-phone" }), { target: { value: "9567542055" } });
+    fireEvent.change(screen.getByLabelText("VEHICLE REGISTRATION"), { target: { value: "KL 01 AB 1234" } });
+
+    const bookingForm = screen.getByLabelText("YOUR NAME").closest("form");
+    if (!bookingForm) throw new Error("The booking form was not rendered.");
+    fireEvent.submit(bookingForm);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("letters, spaces, and apostrophes");
+    expect(api.createBooking).not.toHaveBeenCalled();
+  });
+});
+
 describe("safe booking submission", () => {
   it("locks repeated submits and reuses the same attempt key after a lost response", async () => {
     const date = localDate(1);
     const createdBooking: Booking = {
       ...parkingWindow("sabarimala", date, "16:00"),
       windowId: `sabarimala-${date}-16:00`,
-      name: "Anu",
-      phone: "9876543210",
+      name: "O'Connor",
+      phone: "5123456789",
       vehicle: "KL 01 AB 1234",
       spaces: 1,
       id: "TDB-TEST1",
@@ -138,8 +201,8 @@ describe("safe booking submission", () => {
     await waitFor(() => expect(document.querySelector(".window-time")?.textContent).toContain("16:00"));
     const chooseButton = await screen.findByRole("button", { name: "Choose" });
     fireEvent.click(chooseButton);
-    fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "Anu" } });
-    fireEvent.change(screen.getByLabelText("PHONE NUMBER", { selector: "#visitor-phone" }), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "O'Connor" } });
+    fireEvent.change(screen.getByLabelText("PHONE NUMBER", { selector: "#visitor-phone" }), { target: { value: "5123456789" } });
     fireEvent.change(screen.getByLabelText("VEHICLE REGISTRATION"), { target: { value: "KL 01 AB 1234" } });
 
     const nameInput = screen.getByLabelText("YOUR NAME");
@@ -153,7 +216,7 @@ describe("safe booking submission", () => {
     fireEvent.click(screen.getByRole("button", { name: /try reservation again/i }));
     await waitFor(() => expect(api.createBooking).toHaveBeenCalledTimes(2));
     expect(api.createBooking.mock.calls[1][1]).toBe(api.createBooking.mock.calls[0][1]);
-    expect(await screen.findByText("Your space is reserved, Anu.")).toBeInTheDocument();
+    expect(await screen.findByText("Your space is reserved, O'Connor.")).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".success-message")));
   });
 });
@@ -166,7 +229,7 @@ describe("my bookings and cancellation", () => {
       windowId: "sabarimala-window",
       date: localDate(2),
       name: "Anu",
-      phone: "9876543210",
+      phone: "5123456789",
       vehicle: "KL 01 AB 1234",
       spaces: 2,
       status: "confirmed",
@@ -206,13 +269,12 @@ describe("my bookings and cancellation", () => {
   });
 
   describe("Malayalam accessibility", () => {
-    it("identifies the service as TDB Parking and uses its local original illustration", async () => {
+    it("identifies the service as TDB Parking and uses the supplied local banner image", async () => {
       render(<App />);
 
       expect(await screen.findAllByRole("link", { name: "TDB Parking home" })).toHaveLength(2);
-      expect(screen.getByRole("img", { name: /original illustration of a Kerala temple/i })).toHaveAttribute(
-        "src",
-        "/tdb-pilgrimage.svg",
+      expect(screen.getByRole("img", { name: /illustration of a Kerala temple/i }).getAttribute("src")).toContain(
+        "tdb-pilgrimage.webp",
       );
     });
 
