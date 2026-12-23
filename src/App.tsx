@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createBooking, getGrounds, getWindows } from "./api/mockApi";
-import type { Booking, Ground, ParkingWindow } from "./api/types";
+import type { Booking, BookingRequest, Ground, ParkingWindow } from "./api/types";
 import { useShareableFilters } from "./hooks/useShareableFilters";
 
 function localDate(offset = 0): string {
@@ -31,11 +31,15 @@ function App() {
   const [groundLoading, setGroundLoading] = useState(true);
   const [windowsLoading, setWindowsLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
+  const [attemptPending, setAttemptPending] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [bookingError, setBookingError] = useState("");
   const [shareMessage, setShareMessage] = useState("");
   const [booking, setBooking] = useState<Booking | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", vehicle: "", spaces: "1" });
+  const bookingLoadingRef = useRef(false);
+  const bookingAttemptRef = useRef<BookingRequest | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   async function loadGrounds() {
     setGroundLoading(true);
@@ -92,31 +96,30 @@ function App() {
 
   async function submitBooking(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (bookingLoadingRef.current) return;
     if (!selectedWindow || windowHasStarted(selectedWindow)) return;
 
-    const phoneDigits = form.phone.replace(/\D/g, "");
-    if (!form.name.trim()) {
-      setBookingError("Enter your name to continue.");
-      return;
-    }
-    if (!/^(?:91)?[6-9]\d{9}$/.test(phoneDigits)) {
-      setBookingError("Enter a valid 10-digit mobile number.");
-      return;
-    }
-    if (!form.vehicle.trim()) {
-      setBookingError("Enter your vehicle registration to continue.");
-      return;
-    }
-    const spaces = Number(form.spaces);
-    if (!Number.isInteger(spaces) || spaces < 1 || spaces > selectedWindow.remainingSpaces) {
-      setBookingError(`Choose between 1 and ${selectedWindow.remainingSpaces} spaces.`);
-      return;
-    }
+    if (!bookingAttemptRef.current) {
+      const phoneDigits = form.phone.replace(/\D/g, "");
+      if (!form.name.trim()) {
+        setBookingError("Enter your name to continue.");
+        return;
+      }
+      if (!/^(?:91)?[6-9]\d{9}$/.test(phoneDigits)) {
+        setBookingError("Enter a valid 10-digit mobile number.");
+        return;
+      }
+      if (!form.vehicle.trim()) {
+        setBookingError("Enter your vehicle registration to continue.");
+        return;
+      }
+      const spaces = Number(form.spaces);
+      if (!Number.isInteger(spaces) || spaces < 1 || spaces > selectedWindow.remainingSpaces) {
+        setBookingError(`Choose between 1 and ${selectedWindow.remainingSpaces} spaces.`);
+        return;
+      }
 
-    setBookingLoading(true);
-    setBookingError("");
-    try {
-      const result = await createBooking({
+      bookingAttemptRef.current = {
         groundId,
         windowId: selectedWindow.id,
         date,
@@ -124,14 +127,41 @@ function App() {
         phone: form.phone.trim(),
         vehicle: form.vehicle.trim(),
         spaces,
-      });
+      };
+      idempotencyKeyRef.current = `attempt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
+    bookingLoadingRef.current = true;
+    setBookingLoading(true);
+    setAttemptPending(true);
+    setBookingError("");
+    const attempt = bookingAttemptRef.current;
+    const idempotencyKey = idempotencyKeyRef.current;
+    if (!attempt || !idempotencyKey) {
+      setBookingError("The booking attempt could not be restored. Please review your details.");
+      bookingLoadingRef.current = false;
+      setBookingLoading(false);
+      setAttemptPending(false);
+      return;
+    }
+
+    try {
+      const result = await createBooking(attempt, idempotencyKey);
       setBooking(result);
+      bookingAttemptRef.current = null;
+      idempotencyKeyRef.current = null;
+      setAttemptPending(false);
       setSelectedWindowId("");
-      const refreshed = await getWindows(groundId, date);
-      setWindows(refreshed);
+      try {
+        const refreshed = await getWindows(groundId, date);
+        setWindows(refreshed);
+      } catch (error) {
+        setLoadError(error instanceof Error ? `Reserved successfully, but availability could not refresh: ${error.message}` : "Reserved successfully, but availability could not refresh.");
+      }
     } catch (error) {
       setBookingError(error instanceof Error ? error.message : "Your booking could not be completed. Try again.");
     } finally {
+      bookingLoadingRef.current = false;
       setBookingLoading(false);
     }
   }
@@ -217,7 +247,7 @@ function App() {
                 <select id="ground" className="select-control" value={groundId} onChange={(event) => {
                   updateGround(event.target.value);
                   setBooking(null);
-                }}>
+                }} disabled={attemptPending}>
                   {grounds.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.region}</option>)}
                 </select>
               )}
@@ -231,6 +261,7 @@ function App() {
                 value={date}
                 min={localDate()}
                 max={localDate(6)}
+                disabled={attemptPending}
                 onChange={(event) => {
                   updateDate(event.target.value);
                   setBooking(null);
@@ -276,7 +307,7 @@ function App() {
                         <button
                           className={`choose-button${selected ? " chosen" : ""}`}
                           type="button"
-                          disabled={started || full}
+                          disabled={started || full || attemptPending}
                           aria-pressed={selected}
                           onClick={() => {
                             setSelectedWindowId(selected ? "" : item.id);
@@ -296,26 +327,26 @@ function App() {
                   <div className="form-grid">
                     <div className="form-field">
                       <label htmlFor="visitor-name">YOUR NAME</label>
-                      <input id="visitor-name" autoComplete="name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="As it appears on your ID" required />
+                      <input id="visitor-name" autoComplete="name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="As it appears on your ID" required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
                       <label htmlFor="visitor-phone">PHONE NUMBER</label>
-                      <input id="visitor-phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(event) => updateForm("phone", event.target.value)} placeholder="10-digit mobile number" required />
+                      <input id="visitor-phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(event) => updateForm("phone", event.target.value)} placeholder="10-digit mobile number" required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
                       <label htmlFor="visitor-vehicle">VEHICLE REGISTRATION</label>
-                      <input id="visitor-vehicle" autoComplete="off" value={form.vehicle} onChange={(event) => updateForm("vehicle", event.target.value.toUpperCase())} placeholder="e.g. KL 01 AB 1234" required />
+                      <input id="visitor-vehicle" autoComplete="off" value={form.vehicle} onChange={(event) => updateForm("vehicle", event.target.value.toUpperCase())} placeholder="e.g. KL 01 AB 1234" required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
                       <label htmlFor="visitor-spaces">NUMBER OF SPACES</label>
-                      <input id="visitor-spaces" type="number" inputMode="numeric" min="1" max={selectedWindow.remainingSpaces} value={form.spaces} onChange={(event) => updateForm("spaces", event.target.value)} required />
+                      <input id="visitor-spaces" type="number" inputMode="numeric" min="1" max={selectedWindow.remainingSpaces} value={form.spaces} onChange={(event) => updateForm("spaces", event.target.value)} required disabled={bookingLoading || attemptPending} />
                     </div>
                   </div>
                   {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
                   <div className="form-submit">
                     <p><span aria-hidden="true">♧</span> No payment needed to reserve</p>
                     <button className="book-button" type="submit" disabled={bookingLoading}>
-                      {bookingLoading ? <><span className="spinner light" /> Reserving…</> : <>Reserve my space <span aria-hidden="true">→</span></>}
+                      {bookingLoading ? <><span className="spinner light" /> Reserving…</> : <>{attemptPending ? "Try reservation again" : "Reserve my space"} <span aria-hidden="true">→</span></>}
                     </button>
                   </div>
                 </form>

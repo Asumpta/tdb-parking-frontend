@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Ground, ParkingWindow } from "./api/types";
+import type { Booking, Ground, ParkingWindow } from "./api/types";
 
 const api = vi.hoisted(() => ({
   getGrounds: vi.fn(),
@@ -92,5 +92,50 @@ describe("shareable parking filters", () => {
     });
     expect(document.querySelector(".window-time")?.textContent).not.toContain("08:00");
     expect(document.querySelector(".window-time")?.textContent).toContain("12:00");
+  });
+});
+
+describe("safe booking submission", () => {
+  it("locks repeated submits and reuses the same attempt key after a lost response", async () => {
+    const date = localDate(1);
+    const createdBooking: Booking = {
+      ...parkingWindow("sabarimala", date, "16:00"),
+      windowId: `sabarimala-${date}-16:00`,
+      name: "Anu",
+      phone: "9876543210",
+      vehicle: "KL 01 AB 1234",
+      spaces: 1,
+      id: "TDB-TEST1",
+      status: "confirmed",
+      createdAt: new Date().toISOString(),
+    };
+    api.getWindows.mockImplementation((groundId: string, requestedDate: string) =>
+      Promise.resolve([parkingWindow(groundId, requestedDate, "16:00")]),
+    );
+    api.createBooking.mockRejectedValueOnce(new Error("The connection was interrupted. Please try again."))
+      .mockResolvedValueOnce(createdBooking);
+
+    render(<App />);
+    const dateInput = await screen.findByLabelText("DATE OF VISIT");
+    fireEvent.change(dateInput, { target: { value: date } });
+    await waitFor(() => expect(document.querySelector(".window-time")?.textContent).toContain("16:00"));
+    const chooseButton = await screen.findByRole("button", { name: "Choose" });
+    fireEvent.click(chooseButton);
+    fireEvent.change(screen.getByLabelText("YOUR NAME"), { target: { value: "Anu" } });
+    fireEvent.change(screen.getByLabelText("PHONE NUMBER"), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByLabelText("VEHICLE REGISTRATION"), { target: { value: "KL 01 AB 1234" } });
+
+    const nameInput = screen.getByLabelText("YOUR NAME");
+    const bookingForm = nameInput.closest("form");
+    if (!bookingForm) throw new Error("The booking form was not rendered.");
+    fireEvent.submit(bookingForm);
+    fireEvent.submit(bookingForm);
+    expect(api.createBooking).toHaveBeenCalledTimes(1);
+
+    expect(await screen.findByText("The connection was interrupted. Please try again.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /try reservation again/i }));
+    await waitFor(() => expect(api.createBooking).toHaveBeenCalledTimes(2));
+    expect(api.createBooking.mock.calls[1][1]).toBe(api.createBooking.mock.calls[0][1]);
+    expect(await screen.findByText("Your space is reserved, Anu.")).toBeInTheDocument();
   });
 });
