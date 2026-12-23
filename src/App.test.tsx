@@ -57,6 +57,13 @@ afterEach(() => {
 });
 
 describe("shareable parking filters", () => {
+  it("labels the service as TDB Parking", () => {
+    render(<App />);
+
+    expect(screen.getAllByRole("link", { name: "TDB Parking home" })).toHaveLength(2);
+    expect(screen.getByText("TRAVANCORE DEVASWOM BOARD", { selector: ".brand-name small" })).toBeInTheDocument();
+  });
+
   it("restores ground and date from a shared link and follows browser back navigation", async () => {
     const sharedDate = localDate(2);
     const previousDate = localDate(1);
