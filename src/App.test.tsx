@@ -107,6 +107,28 @@ describe("shareable parking filters", () => {
     expect(dateInput).toHaveValue(sharedDate);
   });
 
+  it("creates a WhatsApp share link with the selected ground and date", async () => {
+    const sharedDate = localDate(2);
+    window.history.replaceState({}, "", `/?ground=guruvayur&date=${sharedDate}`);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose" }));
+    const shareLink = await screen.findByRole("link", { name: "Share on WhatsApp" });
+    const whatsappUrl = new URL(shareLink.getAttribute("href")!);
+    const message = whatsappUrl.searchParams.get("text") || "";
+    const visitUrlMatch = message.match(/https?:\/\/\S+/);
+
+    expect(whatsappUrl.origin).toBe("https://wa.me");
+    expect(message).toContain("Guruvayur");
+    expect(message).toContain("09:00");
+    expect(message).toContain("10:00");
+    expect(visitUrlMatch).not.toBeNull();
+    const visitUrl = new URL(visitUrlMatch![0]);
+    expect(visitUrl.searchParams.get("ground")).toBe("guruvayur");
+    expect(visitUrl.searchParams.get("date")).toBe(sharedDate);
+    expect(visitUrl.searchParams.has("window")).toBe(false);
+  });
+
   it("does not let an older, slower windows response replace the current selection", async () => {
     const olderDate = localDate();
     const currentDate = localDate(1);

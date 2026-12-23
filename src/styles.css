@@ -94,6 +94,9 @@ a { color: inherit; text-decoration: none; }
 .share-button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid #f4bfd1; border-radius: 9px; background: #fff; color: #d72d6a; font-size: 11px; font-weight: 600; transition: border .15s, background .15s; }
 .share-button:hover:not(:disabled) { border-color: var(--green); background: #fff6f9; }
 .share-button > span { color: var(--green); font-size: 13px; }
+.whatsapp-share-button { border-color: #b8dfc5; background: #f1fbf4; color: #18763d; }
+.whatsapp-share-button:hover { border-color: #18763d; background: #e8f7ed; }
+.whatsapp-share-button > span { color: #18763d; }
 .share-button:disabled { color: #56675b; cursor: not-allowed; }
 .share-message { min-height: 0; margin: -14px 0 12px; color: #168653; font-size: 11px; text-align: right; }
 .share-message:empty { display: none; }
@@ -269,6 +272,8 @@ html[lang="ml"] .brand-name small { letter-spacing: .04em; }
   .search-layout { grid-template-columns: 1fr; }
   .search-panel { min-height: initial; }
   .step-indicator { display: none; }
+  .section-heading { flex-wrap: wrap; gap: 14px; }
+  .section-actions { flex-wrap: wrap; gap: 8px; }
   .quiet-promise { padding: 0 10px; text-align: center; }
 }
 @media (max-width: 520px) {
@@ -305,7 +310,7 @@ html[lang="ml"] .brand-name small { letter-spacing: .04em; }
   .form-submit .book-button { width: 100%; }
   .section-heading h2 { font-size: 26px; }
   .booking-section, .my-bookings-section { padding: 18px 14px; border-radius: 16px; }
-  .section-actions { gap: 0; }
+  .section-actions { flex-wrap: wrap; gap: 8px; }
   .section-subtitle { max-width: 280px; line-height: 1.6; }
   .footer { flex-wrap: wrap; gap: 4px 12px; padding: 14px 0; }
   .footer p { flex: 1; text-align: right; }

@@ -50,7 +50,9 @@ Then run the app and tests using the steps above.
    Choose a ground and an upcoming date, select an available time, enter booking details, and reserve a space.
 
 2. **P2 — Shareable filters** · branch `p2-shareable-filters` · [PR #2 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/2)<br />
-   Change the ground and date, copy the visit link, open it, and verify the selections are restored. Use browser back and forward to check navigation.
+   Change the ground and date, choose a time slot, then choose **Share on WhatsApp**. Select a WhatsApp contact and send the prefilled message containing the ground, date, selected time range, and visit link. You can also choose **Copy visit link** and paste it into any chat. Open the link to verify that the ground and date are restored; use browser back and forward to check navigation.
+
+   A link created on `localhost` is only accessible on your computer. To share with other people, run the app at a public deployed URL first.
 
 3. **P3 — Safe submit** · branch `p3-safe-submit` · [PR #3 (merged)](https://github.com/Asumpta/tdb-parking-frontend/pull/3)<br />
    Submit a booking and, if a connection error occurs, use the retry action. Verify that a retry does not create a duplicate reservation.

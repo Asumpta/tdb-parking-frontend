@@ -80,6 +80,13 @@ function localizedGroundRegion(ground: Ground, language: Language, t: Copy): str
   return regions[ground.region] || ground.region;
 }
 
+function buildVisitUrl(groundId: string, date: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set("ground", groundId);
+  url.searchParams.set("date", date);
+  return url.toString();
+}
+
 function App() {
   const { language, setLanguage, t } = useLanguage();
   const [grounds, setGrounds] = useState<Ground[]>([]);
@@ -181,6 +188,20 @@ function App() {
 
   const ground = grounds.find((item) => item.id === groundId);
   const selectedWindow = windows.find((item) => item.id === selectedWindowId);
+  const whatsappShareUrl = ground
+    ? `https://wa.me/?text=${encodeURIComponent(
+      t.whatsappMessage
+        .replace("{ground}", localizedGroundName(ground, language, t))
+        .replace("{date}", formatDay(date, language))
+        .replace(
+          "{time}",
+          selectedWindow
+            ? `${formatTime(selectedWindow.date, selectedWindow.startTime, language)}–${formatTime(selectedWindow.date, selectedWindow.endTime, language)}`
+            : t.timeNotSelected,
+        )
+        .replace("{url}", buildVisitUrl(ground.id, date)),
+    )}`
+    : "";
 
   function updateForm(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -266,11 +287,8 @@ function App() {
 
   async function copyVisitLink() {
     if (!groundId) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("ground", groundId);
-    url.searchParams.set("date", date);
     try {
-      await navigator.clipboard.writeText(url.toString());
+      await navigator.clipboard.writeText(buildVisitUrl(groundId, date));
       setShareMessage(t.linkCopied);
     } catch {
       setShareMessage(t.linkFailed);
@@ -387,6 +405,7 @@ function App() {
             </div>
             <div className="section-actions">
               <button className="share-button" type="button" onClick={() => void copyVisitLink()} disabled={!groundId}><span aria-hidden="true">↗</span> {t.copyLink}</button>
+              {whatsappShareUrl && <a className="share-button whatsapp-share-button" href={whatsappShareUrl} target="_blank" rel="noopener noreferrer"><span aria-hidden="true">↗</span> {t.shareOnWhatsApp}</a>}
               <div className="step-indicator"><span>01</span><i /> <span>02</span><i /> <span>03</span></div>
             </div>
           </div>
