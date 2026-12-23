@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createBooking, getGrounds, getWindows } from "./api/mockApi";
 import type { Booking, Ground, ParkingWindow } from "./api/types";
+import { useShareableFilters } from "./hooks/useShareableFilters";
 
 function localDate(offset = 0): string {
   const date = new Date();
@@ -23,8 +24,7 @@ function formatDay(date: string): string {
 
 function App() {
   const [grounds, setGrounds] = useState<Ground[]>([]);
-  const [groundId, setGroundId] = useState("");
-  const [date, setDate] = useState(localDate());
+  const { groundId, date, updateGround, updateDate, ensureGround } = useShareableFilters(grounds[0]?.id);
   const [windowsRetry, setWindowsRetry] = useState(0);
   const [windows, setWindows] = useState<ParkingWindow[]>([]);
   const [selectedWindowId, setSelectedWindowId] = useState("");
@@ -33,6 +33,7 @@ function App() {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [bookingError, setBookingError] = useState("");
+  const [shareMessage, setShareMessage] = useState("");
   const [booking, setBooking] = useState<Booking | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", vehicle: "", spaces: "1" });
 
@@ -42,7 +43,6 @@ function App() {
     try {
       const result = await getGrounds();
       setGrounds(result);
-      setGroundId((current) => current || result[0]?.id || "");
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load parking grounds.");
     } finally {
@@ -55,7 +55,11 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!groundId) return;
+    if (grounds.length) ensureGround(grounds.map((item) => item.id), grounds[0].id);
+  }, [grounds, ensureGround]);
+
+  useEffect(() => {
+    if (!groundId || !grounds.some((item) => item.id === groundId)) return;
     let current = true;
     setWindowsLoading(true);
     setLoadError("");
@@ -76,7 +80,7 @@ function App() {
     return () => {
       current = false;
     };
-  }, [groundId, date, windowsRetry]);
+  }, [groundId, date, grounds, windowsRetry]);
 
   const ground = grounds.find((item) => item.id === groundId);
   const selectedWindow = windows.find((item) => item.id === selectedWindowId);
@@ -132,6 +136,19 @@ function App() {
     }
   }
 
+  async function copyVisitLink() {
+    if (!groundId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("ground", groundId);
+    url.searchParams.set("date", date);
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setShareMessage("Visit link copied.");
+    } catch {
+      setShareMessage("Your browser could not copy the link. You can copy it from the address bar.");
+    }
+  }
+
   return (
     <div className="page">
       <header className="topbar">
@@ -179,8 +196,12 @@ function App() {
               <h2>Find your parking</h2>
               <p className="section-subtitle">A little planning goes a long way. Choose a ground and a day to begin.</p>
             </div>
-            <div className="step-indicator"><span>01</span><i /> <span>02</span><i /> <span>03</span></div>
+            <div className="section-actions">
+              <button className="share-button" type="button" onClick={() => void copyVisitLink()} disabled={!groundId}><span aria-hidden="true">↗</span> Copy visit link</button>
+              <div className="step-indicator"><span>01</span><i /> <span>02</span><i /> <span>03</span></div>
+            </div>
           </div>
+          <p className="share-message" role="status" aria-live="polite">{shareMessage}</p>
 
           <div className="search-layout">
             <section className="search-panel" aria-labelledby="choose-ground-heading">
@@ -194,7 +215,7 @@ function App() {
                 <div className="loading-line" role="status">Finding nearby parking grounds…</div>
               ) : (
                 <select id="ground" className="select-control" value={groundId} onChange={(event) => {
-                  setGroundId(event.target.value);
+                  updateGround(event.target.value);
                   setBooking(null);
                 }}>
                   {grounds.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.region}</option>)}
@@ -211,7 +232,7 @@ function App() {
                 min={localDate()}
                 max={localDate(6)}
                 onChange={(event) => {
-                  setDate(event.target.value);
+                  updateDate(event.target.value);
                   setBooking(null);
                 }}
                 required
@@ -235,7 +256,7 @@ function App() {
               {loadError ? (
                 <div className="error-panel" role="alert">
                   <span className="error-mark" aria-hidden="true">!</span><p>{loadError}</p>
-                  <button className="text-button" onClick={() => groundId ? setWindowsRetry((current) => current + 1) : void loadGrounds()}>Try again</button>
+                  <button className="text-button" onClick={() => grounds.length ? setWindowsRetry((current) => current + 1) : void loadGrounds()}>Try again</button>
                 </div>
               ) : windowsLoading ? (
                 <div className="windows-loading" role="status"><span className="spinner" />Finding available times…</div>
