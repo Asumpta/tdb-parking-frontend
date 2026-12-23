@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import pilgrimageImage from "./assets/tdb-pilgrimage.webp";
 import { cancelBooking, createBooking, getBookings, getGrounds, getWindows } from "./api/mockApi";
+import { isValidMobileNumber } from "./api/phoneNumber";
+import { isValidVisitorName } from "./api/visitorName";
 import type { Booking, BookingRequest, Ground, ParkingWindow } from "./api/types";
 import { useShareableFilters } from "./hooks/useShareableFilters";
+import { useLanguage } from "./hooks/useLanguage";
+import { localizeError, translations, type Language } from "./i18n";
+
+type Copy = Record<keyof typeof translations.en, string>;
 
 function localDate(offset = 0): string {
   const date = new Date();
@@ -16,8 +23,8 @@ function windowHasStarted(parkingWindow: ParkingWindow): boolean {
   return new Date(`${parkingWindow.date}T${parkingWindow.startTime}:00+05:30`).getTime() <= Date.now();
 }
 
-function formatDay(date: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
+function formatDay(date: string, language: Language): string {
+  return new Intl.DateTimeFormat(language === "ml" ? "ml-IN" : "en-IN", {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -25,8 +32,8 @@ function formatDay(date: string): string {
   }).format(new Date(`${date}T12:00:00+05:30`));
 }
 
-function formatTime(date: string, time: string): string {
-  return new Intl.DateTimeFormat("en-IN", {
+function formatTime(date: string, time: string, language: Language): string {
+  return new Intl.DateTimeFormat(language === "ml" ? "ml-IN" : "en-IN", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -34,9 +41,57 @@ function formatTime(date: string, time: string): string {
   }).format(new Date(`${date}T${time}:00+05:30`));
 }
 
+function localizedGroundName(
+  ground: Ground | undefined,
+  language: Language,
+  t: Copy,
+  fallbackId = "",
+): string {
+  if (!ground) return fallbackId;
+  if (language === "en") return ground.name;
+  const names: Record<string, string> = {
+    sabarimala: t.groundSabarimala,
+    guruvayur: t.groundGuruvayur,
+    padmanabhaswamy: t.groundPadmanabhaswamy,
+    ettumanoor: t.groundEttumanoor,
+  };
+  return names[ground.id] || ground.name;
+}
+
+function localizedGroundDescription(ground: Ground, language: Language, t: Copy): string {
+  if (language === "en") return ground.description;
+  const descriptions: Record<string, string> = {
+    sabarimala: t.descriptionSabarimala,
+    guruvayur: t.descriptionGuruvayur,
+    padmanabhaswamy: t.descriptionPadmanabhaswamy,
+    ettumanoor: t.descriptionEttumanoor,
+  };
+  return descriptions[ground.id] || ground.description;
+}
+
+function localizedGroundRegion(ground: Ground, language: Language, t: Copy): string {
+  if (language === "en") return ground.region;
+  const regions: Record<string, string> = {
+    Pathanamthitta: t.regionPathanamthitta,
+    Thrissur: t.regionThrissur,
+    "Thiruvananthapuram": t.regionThiruvananthapuram,
+    Kottayam: t.regionKottayam,
+  };
+  return regions[ground.region] || ground.region;
+}
+
+function buildVisitUrl(groundId: string, date: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set("ground", groundId);
+  url.searchParams.set("date", date);
+  return url.toString();
+}
+
 function App() {
+  const { language, setLanguage, t } = useLanguage();
   const [grounds, setGrounds] = useState<Ground[]>([]);
   const { groundId, date, updateGround, updateDate, ensureGround } = useShareableFilters(grounds[0]?.id);
+  const languageRef = useRef(language);
   const [windowsRetry, setWindowsRetry] = useState(0);
   const [windows, setWindows] = useState<ParkingWindow[]>([]);
   const [selectedWindowId, setSelectedWindowId] = useState("");
@@ -60,6 +115,29 @@ function App() {
   const bookingAttemptRef = useRef<BookingRequest | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const cancellationDialogRef = useRef<HTMLElement>(null);
+  const cancellationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const successRef = useRef<HTMLDivElement>(null);
+  const bookingStatusRef = useRef<HTMLSpanElement>(null);
+  const [focusedBookingId, setFocusedBookingId] = useState("");
+
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+
+  useEffect(() => {
+    if (booking) successRef.current?.focus();
+  }, [booking]);
+
+  useEffect(() => {
+    if (!focusedBookingId) return;
+    bookingStatusRef.current?.focus();
+    setFocusedBookingId("");
+  }, [focusedBookingId]);
+
+  useEffect(() => {
+    if (pendingCancellation) cancellationDialogRef.current?.focus();
+    else cancellationTriggerRef.current?.focus();
+  }, [pendingCancellation]);
 
   async function loadGrounds() {
     setGroundLoading(true);
@@ -68,7 +146,8 @@ function App() {
       const result = await getGrounds();
       setGrounds(result);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not load parking grounds.");
+      const currentLanguage = languageRef.current;
+      setLoadError(localizeError(error, currentLanguage, translations[currentLanguage].groundsLoadFailed));
     } finally {
       setGroundLoading(false);
     }
@@ -95,7 +174,8 @@ function App() {
         if (current) setWindows(result);
       })
       .catch((error: unknown) => {
-        if (current) setLoadError(error instanceof Error ? error.message : "Could not load parking windows.");
+        const currentLanguage = languageRef.current;
+        if (current) setLoadError(localizeError(error, currentLanguage, translations[currentLanguage].windowsLoadFailed));
       })
       .finally(() => {
         if (current) setWindowsLoading(false);
@@ -108,6 +188,20 @@ function App() {
 
   const ground = grounds.find((item) => item.id === groundId);
   const selectedWindow = windows.find((item) => item.id === selectedWindowId);
+  const whatsappShareUrl = ground
+    ? `https://wa.me/?text=${encodeURIComponent(
+      t.whatsappMessage
+        .replace("{ground}", localizedGroundName(ground, language, t))
+        .replace("{date}", formatDay(date, language))
+        .replace(
+          "{time}",
+          selectedWindow
+            ? `${formatTime(selectedWindow.date, selectedWindow.startTime, language)}–${formatTime(selectedWindow.date, selectedWindow.endTime, language)}`
+            : t.timeNotSelected,
+        )
+        .replace("{url}", buildVisitUrl(ground.id, date)),
+    )}`
+    : "";
 
   function updateForm(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -120,22 +214,25 @@ function App() {
     if (!selectedWindow || windowHasStarted(selectedWindow)) return;
 
     if (!bookingAttemptRef.current) {
-      const phoneDigits = form.phone.replace(/\D/g, "");
       if (!form.name.trim()) {
-        setBookingError("Enter your name to continue.");
+        setBookingError(t.nameRequired);
         return;
       }
-      if (!/^(?:91)?[6-9]\d{9}$/.test(phoneDigits)) {
-        setBookingError("Enter a valid 10-digit mobile number.");
+      if (!isValidVisitorName(form.name)) {
+        setBookingError(t.nameInvalid);
+        return;
+      }
+      if (!isValidMobileNumber(form.phone)) {
+        setBookingError(t.phoneInvalid);
         return;
       }
       if (!form.vehicle.trim()) {
-        setBookingError("Enter your vehicle registration to continue.");
+        setBookingError(t.vehicleRequired);
         return;
       }
       const spaces = Number(form.spaces);
       if (!Number.isInteger(spaces) || spaces < 1 || spaces > selectedWindow.remainingSpaces) {
-        setBookingError(`Choose between 1 and ${selectedWindow.remainingSpaces} spaces.`);
+        setBookingError(t.spacesInvalid.replace("{count}", String(selectedWindow.remainingSpaces)));
         return;
       }
 
@@ -158,7 +255,7 @@ function App() {
     const attempt = bookingAttemptRef.current;
     const idempotencyKey = idempotencyKeyRef.current;
     if (!attempt || !idempotencyKey) {
-      setBookingError("The booking attempt could not be restored. Please review your details.");
+      setBookingError(t.attemptRestoreError);
       bookingLoadingRef.current = false;
       setBookingLoading(false);
       setAttemptPending(false);
@@ -176,10 +273,12 @@ function App() {
         const refreshed = await getWindows(groundId, date);
         setWindows(refreshed);
       } catch (error) {
-        setLoadError(error instanceof Error ? `Reserved successfully, but availability could not refresh: ${error.message}` : "Reserved successfully, but availability could not refresh.");
+        const message = localizeError(error, language, t.windowsLoadFailed);
+        setLoadError(t.bookingRefreshFailed.replace("{error}", message));
       }
     } catch (error) {
-      setBookingError(error instanceof Error ? error.message : "Your booking could not be completed. Try again.");
+      const currentLanguage = languageRef.current;
+      setBookingError(localizeError(error, currentLanguage, translations[currentLanguage].bookingFailed));
     } finally {
       bookingLoadingRef.current = false;
       setBookingLoading(false);
@@ -188,23 +287,18 @@ function App() {
 
   async function copyVisitLink() {
     if (!groundId) return;
-    const url = new URL(window.location.href);
-    url.searchParams.set("ground", groundId);
-    url.searchParams.set("date", date);
     try {
-      await navigator.clipboard.writeText(url.toString());
-      setShareMessage("Visit link copied.");
+      await navigator.clipboard.writeText(buildVisitUrl(groundId, date));
+      setShareMessage(t.linkCopied);
     } catch {
-      setShareMessage("Your browser could not copy the link. You can copy it from the address bar.");
+      setShareMessage(t.linkFailed);
     }
   }
 
   async function searchMyBookings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const digits = phoneSearch.replace(/\D/g, "");
-    const normalized = digits.startsWith("91") && digits.length === 12 ? digits.slice(2) : digits;
-    if (!/^[6-9]\d{9}$/.test(normalized)) {
-      setMyBookingsError("Enter a valid 10-digit mobile number.");
+    if (!isValidMobileNumber(phoneSearch)) {
+      setMyBookingsError(t.phoneInvalid);
       setMyBookings(null);
       return;
     }
@@ -215,7 +309,7 @@ function App() {
     try {
       setMyBookings(await getBookings(phoneSearch));
     } catch (error) {
-      setMyBookingsError(error instanceof Error ? error.message : "Your bookings could not be loaded. Try again.");
+      setMyBookingsError(localizeError(error, language, t.lookupFailed));
       setMyBookings(null);
     } finally {
       setMyBookingsLoading(false);
@@ -235,63 +329,83 @@ function App() {
     try {
       const result = await cancelBooking(original.id);
       setMyBookings((current) => current?.map((item) => item.id === result.id ? result : item) ?? null);
+      setFocusedBookingId(result.id);
     } catch (error) {
       setMyBookings((current) => current?.map((item) => item.id === original.id ? original : item) ?? null);
-      setCancellationError(error instanceof Error ? error.message : "Cancellation failed. Your booking is still active.");
+      setCancellationError(localizeError(error, language, t.cancellationFailed));
     } finally {
       setCancellingId("");
     }
   }
 
   return (
-    <div className="page">
+    <div className="page" id="top">
+      <a className="skip-link" href="#main-content">{t.skipToContent}</a>
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="TDB Parking home">
+        <a className="brand" href="#top" aria-label={t.home}>
           <span className="brand-mark" aria-hidden="true">TDB</span>
-          <span className="brand-name">TDB Parking<span>.</span><small>TRAVANCORE DEVASWOM BOARD</small></span>
+          <span className="brand-name">TDB Parking<span>.</span><small>{t.brandTag}</small></span>
         </a>
-        <nav className="topnav" aria-label="Main navigation">
-          <a className="nav-link active" href="#find-parking">Find parking</a>
-          <a className="nav-link" href="#my-bookings">My bookings</a>
-        </nav>
-        <span className="help-link"><span aria-hidden="true">●</span> Here to help</span>
+        <div className="topbar-right">
+          <nav className="topnav" aria-label={language === "ml" ? "പ്രധാന നാവിഗേഷൻ" : "Main navigation"}>
+            <a className="nav-link active" href="#find-parking">{t.navFind}</a>
+            <a className="nav-link" href="#my-bookings">{t.navBookings}</a>
+          </nav>
+          <label className="language-control">
+            <span className="visually-hidden">{t.languageLabel}</span>
+            <select aria-label={t.languageLabel} value={language} onChange={(event) => {
+              if (event.target.value === "en" || event.target.value === "ml") setLanguage(event.target.value);
+            }}>
+              <option value="en">English</option>
+              <option value="ml">മലയാളം</option>
+            </select>
+          </label>
+          <span className="help-link"><span aria-hidden="true">●</span> {t.help}</span>
+        </div>
       </header>
 
-      <main id="top">
+      <main id="main-content">
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow"><span className="eyebrow-rule" /> A LITTLE MORE PEACE IN EVERY JOURNEY</p>
-            <h1>Arrive with<br />a <em>lighter</em> heart.</h1>
-            <p className="hero-description">
-              Your pilgrimage deserves a peaceful beginning. Find a space, book in a few moments, and focus on what matters.
-            </p>
-            <a className="hero-cta" href="#find-parking">Find your parking <span aria-hidden="true">↘</span></a>
-            <div className="hero-note"><span className="note-icon" aria-hidden="true">✳</span> Thoughtfully planned for your visit</div>
-          </div>
-          <div className="hero-art" aria-label="Illustration of a temple among Kerala hills">
-            <div className="sun" />
-            <div className="hill hill-back" />
-            <div className="hill hill-front" />
-            <div className="temple">
-              <div className="temple-spire"><i /><i /><i /><i /><b /></div>
-              <div className="temple-roof" />
-              <div className="temple-body"><i /><i /><i /></div>
-              <div className="temple-steps" />
+            <div className="hero-brand-lockup">
+              <span className="hero-brand-seal" aria-hidden="true">
+                <svg viewBox="0 0 48 48" focusable="false">
+                  <circle cx="24" cy="24" r="21" />
+                  <path d="M14 34h20M17 34V23h14v11M15 23l9-8 9 8M21 34v-7h6v7M20 19h8" />
+                  <path d="M23 14v-3h2v3" />
+                </svg>
+              </span>
+              <span className="hero-brand-text">
+                <strong>TDB Parking</strong>
+                <small>{t.brandTag}</small>
+              </span>
             </div>
-            <div className="hero-art-caption"><span>KERALA</span><span>GOD'S OWN COUNTRY</span></div>
-            <div className="art-stamp"><span>○</span><small>A JOURNEY<br />WELL BEGUN</small></div>
+            <h1>{t.heroLineOne}<br /><em>{t.heroEmphasis}</em>{t.heroLineTwo ? ` ${t.heroLineTwo}` : ""}</h1>
+            <p className="hero-description">
+              <strong>{t.heroLead}</strong>
+              <span>{t.heroDescription}</span>
+            </p>
+            <a className="hero-cta" href="#find-parking">{t.heroCta} <span aria-hidden="true">↗</span></a>
+            <div className="hero-note">
+              <span className="note-icon" aria-hidden="true">✦</span>
+              <span className="hero-note-copy"><strong>{t.heroEyebrow}</strong><small>{t.heroNote}</small></span>
+            </div>
+          </div>
+          <div className="hero-art">
+            <img className="hero-illustration" src={pilgrimageImage} alt={t.artLabel} />
           </div>
         </section>
 
         <section className="booking-section" id="find-parking">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR VISIT, YOUR WAY</p>
-              <h2>Find your parking</h2>
-              <p className="section-subtitle">A little planning goes a long way. Choose a ground and a day to begin.</p>
+              <p className="eyebrow">{t.findEyebrow}</p>
+              <h2>{t.findTitle}</h2>
+              <p className="section-subtitle">{t.findSubtitle}</p>
             </div>
             <div className="section-actions">
-              <button className="share-button" type="button" onClick={() => void copyVisitLink()} disabled={!groundId}><span aria-hidden="true">↗</span> Copy visit link</button>
+              <button className="share-button" type="button" onClick={() => void copyVisitLink()} disabled={!groundId}><span aria-hidden="true">↗</span> {t.copyLink}</button>
+              {whatsappShareUrl && <a className="share-button whatsapp-share-button" href={whatsappShareUrl} target="_blank" rel="noopener noreferrer"><span aria-hidden="true">↗</span> {t.shareOnWhatsApp}</a>}
               <div className="step-indicator"><span>01</span><i /> <span>02</span><i /> <span>03</span></div>
             </div>
           </div>
@@ -301,23 +415,23 @@ function App() {
             <section className="search-panel" aria-labelledby="choose-ground-heading">
               <div className="panel-heading">
                 <span className="step-number">01</span>
-                <div><h3 id="choose-ground-heading">Choose your ground</h3><p>Where are you headed?</p></div>
+                <div><h3 id="choose-ground-heading">{t.chooseGround}</h3><p>{t.whereGoing}</p></div>
               </div>
 
-              <label className="field-label" htmlFor="ground">PARKING GROUND</label>
+              <label className="field-label" htmlFor="ground">{t.groundLabel}</label>
               {groundLoading ? (
-                <div className="loading-line" role="status">Finding nearby parking grounds…</div>
+                <div className="ground-loading-skeleton" role="status" aria-label={t.loadingGrounds}><span aria-hidden="true" /></div>
               ) : (
                 <select id="ground" className="select-control" value={groundId} onChange={(event) => {
                   updateGround(event.target.value);
                   setBooking(null);
                 }} disabled={attemptPending}>
-                  {grounds.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.region}</option>)}
+                  {grounds.map((item) => <option value={item.id} key={item.id}>{localizedGroundName(item, language, t)} · {localizedGroundRegion(item, language, t)}</option>)}
                 </select>
               )}
-              {ground && <div className="ground-summary"><span className="ground-pin" aria-hidden="true">⌖</span><span>{ground.description}</span></div>}
+                      {ground && <div className="ground-summary"><span className="ground-pin" aria-hidden="true">⌖</span><span>{localizedGroundDescription(ground, language, t)}</span></div>}
 
-              <label className="field-label date-label" htmlFor="visit-date">DATE OF VISIT</label>
+              <label className="field-label date-label" htmlFor="visit-date">{t.visitDate}</label>
               <input
                 id="visit-date"
                 className="select-control date-control"
@@ -332,42 +446,51 @@ function App() {
                 }}
                 required
               />
-              <p className="field-hint">Available for the next 7 days</p>
-              <div className="selected-day"><span className="calendar-icon" aria-hidden="true">▦</span><span>{formatDay(date)}</span><span className="selected-day-label">YOUR VISIT</span></div>
+              <p className="field-hint">{t.nextSevenDays}</p>
+              <div className="selected-day"><span className="calendar-icon" aria-hidden="true">▦</span><span>{formatDay(date, language)}</span><span className="selected-day-label">{t.yourVisit}</span></div>
 
               <div className="panel-divider" />
-              <div className="reassurance"><span aria-hidden="true">♧</span><p><strong>A space held just for you</strong><br />Reserve in advance, arrive without worry.</p></div>
+              <div className="reassurance"><span aria-hidden="true">♧</span><p><strong>{t.reassuranceTitle}</strong><br />{t.reassuranceText}</p></div>
             </section>
 
             <section className="windows-panel" aria-labelledby="windows-heading">
               <div className="windows-heading">
                 <div className="panel-heading">
                   <span className="step-number">02</span>
-                  <div><h3 id="windows-heading">Choose a time</h3><p>{ground ? `${ground.name} · ${formatDay(date)}` : formatDay(date)}</p></div>
+                  <div><h3 id="windows-heading">{t.chooseTime}</h3><p>{ground ? `${localizedGroundName(ground, language, t)} · ${formatDay(date, language)}` : formatDay(date, language)}</p></div>
                 </div>
-                <span className="availability-key"><i /> IST · Spaces available</span>
+                <span className="availability-key"><i /> {t.istAvailable}</span>
               </div>
 
               {loadError ? (
                 <div className="error-panel" role="alert">
                   <span className="error-mark" aria-hidden="true">!</span><p>{loadError}</p>
-                  <button className="text-button" onClick={() => grounds.length ? setWindowsRetry((current) => current + 1) : void loadGrounds()}>Try again</button>
+                  <button className="text-button" onClick={() => grounds.length ? setWindowsRetry((current) => current + 1) : void loadGrounds()}>{t.tryAgain}</button>
                 </div>
-              ) : windowsLoading ? (
-                <div className="windows-loading" role="status"><span className="spinner" />Finding available times…</div>
+              ) : groundLoading || windowsLoading ? (
+                <div className="windows-loading" role="status" aria-label={t.loadingWindows}>
+                  {Array.from({ length: 4 }, (_, index) => (
+                    <div className="window-skeleton" aria-hidden="true" key={index}>
+                      <span className="skeleton-icon" />
+                      <span className="skeleton-time" />
+                      <span className="skeleton-spaces" />
+                      <span className="skeleton-button" />
+                    </div>
+                  ))}
+                </div>
               ) : windows.length === 0 ? (
-                <div className="empty-state"><span aria-hidden="true">◷</span><h4>No windows available</h4><p>Try another date or parking ground.</p></div>
+                <div className="empty-state"><span aria-hidden="true">◷</span><h4>{t.noWindowsTitle}</h4><p>{t.noWindowsText}</p></div>
               ) : (
-                <div className="window-list" aria-label={`Parking windows for ${formatDay(date)}`}>
+                <div className="window-list" role="list" aria-label={`${t.chooseTime} · ${formatDay(date, language)}`}>
                   {windows.map((item) => {
                     const started = windowHasStarted(item);
                     const full = item.remainingSpaces === 0;
                     const selected = item.id === selectedWindowId;
                     return (
-                      <div className={`window-card${selected ? " selected" : ""}${started || full ? " unavailable" : ""}`} key={item.id}>
+                      <div className={`window-card${selected ? " selected" : ""}${started || full ? " unavailable" : ""}`} key={item.id} role="listitem">
                         <span className="window-icon" aria-hidden="true">◷</span>
-                        <span className="window-time">{formatTime(item.date, item.startTime)}<small>TO</small>{formatTime(item.date, item.endTime)}</span>
-                        <span className="window-spaces">{started ? "Already started" : full ? "Fully booked" : <><strong>{item.remainingSpaces}</strong> spaces left</>}</span>
+                        <span className="window-time">{formatTime(item.date, item.startTime, language)}<small>{language === "ml" ? "മുതൽ" : "TO"}</small>{formatTime(item.date, item.endTime, language)}</span>
+                        <span className="window-spaces">{started ? t.started : full ? t.full : <><strong>{new Intl.NumberFormat(language === "ml" ? "ml-IN" : "en-IN").format(item.remainingSpaces)}</strong> {t.spacesLeft}</>}</span>
                         <button
                           className={`choose-button${selected ? " chosen" : ""}`}
                           type="button"
@@ -378,7 +501,7 @@ function App() {
                             setBooking(null);
                             setBookingError("");
                           }}
-                        >{started ? "Started" : full ? "Full" : selected ? "Selected ✓" : "Choose"}</button>
+                        >{started ? t.startedShort : full ? t.fullShort : selected ? t.selected : t.choose}</button>
                       </div>
                     );
                   })}
@@ -387,40 +510,40 @@ function App() {
 
               {selectedWindow && !windowHasStarted(selectedWindow) && (
                 <form className="booking-form" onSubmit={(event) => void submitBooking(event)} noValidate>
-                  <div className="form-heading"><span className="step-number">03</span><div><h3>Your booking details</h3><p>A few details to keep your space ready.</p></div></div>
+                  <div className="form-heading"><span className="step-number">03</span><div><h3>{t.bookingDetails}</h3><p>{t.bookingDetailsText}</p></div></div>
                   <div className="form-grid">
                     <div className="form-field">
-                      <label htmlFor="visitor-name">YOUR NAME</label>
-                      <input id="visitor-name" autoComplete="name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="As it appears on your ID" required disabled={bookingLoading || attemptPending} />
+                      <label htmlFor="visitor-name">{t.yourName}</label>
+                      <input id="visitor-name" autoComplete="name" value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder={t.namePlaceholder} required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
-                      <label htmlFor="visitor-phone">PHONE NUMBER</label>
-                      <input id="visitor-phone" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(event) => updateForm("phone", event.target.value)} placeholder="10-digit mobile number" required disabled={bookingLoading || attemptPending} />
+                      <label htmlFor="visitor-phone">{t.phoneNumber}</label>
+                      <input id="visitor-phone" type="tel" autoComplete="tel" inputMode="numeric" maxLength={10} value={form.phone} onChange={(event) => updateForm("phone", event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={t.phonePlaceholder} required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
-                      <label htmlFor="visitor-vehicle">VEHICLE REGISTRATION</label>
-                      <input id="visitor-vehicle" autoComplete="off" value={form.vehicle} onChange={(event) => updateForm("vehicle", event.target.value.toUpperCase())} placeholder="e.g. KL 01 AB 1234" required disabled={bookingLoading || attemptPending} />
+                      <label htmlFor="visitor-vehicle">{t.vehicleRegistration}</label>
+                      <input id="visitor-vehicle" autoComplete="off" value={form.vehicle} onChange={(event) => updateForm("vehicle", event.target.value.toUpperCase())} placeholder={t.vehiclePlaceholder} required disabled={bookingLoading || attemptPending} />
                     </div>
                     <div className="form-field">
-                      <label htmlFor="visitor-spaces">NUMBER OF SPACES</label>
+                      <label htmlFor="visitor-spaces">{t.numberSpaces}</label>
                       <input id="visitor-spaces" type="number" inputMode="numeric" min="1" max={selectedWindow.remainingSpaces} value={form.spaces} onChange={(event) => updateForm("spaces", event.target.value)} required disabled={bookingLoading || attemptPending} />
                     </div>
                   </div>
                   {bookingError && <p className="form-error" role="alert">{bookingError}</p>}
                   <div className="form-submit">
-                    <p><span aria-hidden="true">♧</span> No payment needed to reserve</p>
+                    <p><span aria-hidden="true">♧</span> {t.noPayment}</p>
                     <button className="book-button" type="submit" disabled={bookingLoading}>
-                      {bookingLoading ? <><span className="spinner light" /> Reserving…</> : <>{attemptPending ? "Try reservation again" : "Reserve my space"} <span aria-hidden="true">→</span></>}
+                      {bookingLoading ? <><span className="spinner light" /> {t.reserving}</> : <>{attemptPending ? t.retryBooking : t.reserveSpace} <span aria-hidden="true">→</span></>}
                     </button>
                   </div>
                 </form>
               )}
 
               {booking && (
-                <div className="success-message" role="status" tabIndex={-1}>
+                <div className="success-message" role="status" tabIndex={-1} ref={successRef}>
                   <span className="success-icon" aria-hidden="true">✓</span>
-                  <div><strong>Your space is reserved, {booking.name}.</strong><p>Booking reference <b>{booking.id}</b> · {booking.spaces} {booking.spaces === 1 ? "space" : "spaces"}</p></div>
-                  <button type="button" className="dismiss-button" aria-label="Dismiss confirmation" onClick={() => setBooking(null)}>×</button>
+                  <div><strong>{t.bookingSuccess.replace("{name}", booking.name)}</strong><p>{t.bookingReference} <b>{booking.id}</b> · {new Intl.NumberFormat(language === "ml" ? "ml-IN" : "en-IN").format(booking.spaces)} {booking.spaces === 1 ? t.bookingSpace : t.bookingSpaces}</p></div>
+                  <button type="button" className="dismiss-button" aria-label={t.dismissConfirmation} onClick={() => setBooking(null)}>×</button>
                 </div>
               )}
             </section>
@@ -430,48 +553,49 @@ function App() {
         <section className="my-bookings-section" id="my-bookings" aria-labelledby="my-bookings-heading">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR VISIT, KEPT CLOSE</p>
-              <h2 id="my-bookings-heading">My bookings</h2>
-              <p className="section-subtitle">Enter the phone number used to reserve your space.</p>
+              <p className="eyebrow">{t.bookingsEyebrow}</p>
+              <h2 id="my-bookings-heading">{t.bookingsTitle}</h2>
+              <p className="section-subtitle">{t.bookingsSubtitle}</p>
             </div>
             <span className="booking-search-mark" aria-hidden="true">✳</span>
           </div>
           <form className="booking-search-form" onSubmit={(event) => void searchMyBookings(event)}>
             <div className="form-field">
-              <label htmlFor="booking-phone">PHONE NUMBER</label>
-              <input id="booking-phone" autoComplete="tel" inputMode="tel" value={phoneSearch} onChange={(event) => setPhoneSearch(event.target.value)} placeholder="10-digit mobile number" required />
+              <label htmlFor="booking-phone">{t.phoneNumber}</label>
+              <input id="booking-phone" type="tel" autoComplete="tel" inputMode="numeric" maxLength={10} value={phoneSearch} onChange={(event) => setPhoneSearch(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder={t.phonePlaceholder} required />
             </div>
             <button className="book-button" type="submit" disabled={myBookingsLoading}>
-              {myBookingsLoading ? <><span className="spinner light" /> Looking…</> : <>Find my bookings <span aria-hidden="true">→</span></>}
+              {myBookingsLoading ? <><span className="spinner light" /> {t.searching}</> : <>{t.findBookings} <span aria-hidden="true">→</span></>}
             </button>
           </form>
           {myBookingsError && <p className="form-error" role="alert">{myBookingsError}</p>}
           {cancellationError && <p className="form-error cancellation-error" role="alert">{cancellationError}</p>}
-          {myBookings && myBookings.length === 0 && <div className="empty-bookings"><span aria-hidden="true">◷</span><p>No bookings found for this phone number.</p></div>}
+          {myBookings && myBookings.length === 0 && <div className="empty-bookings"><span aria-hidden="true">◷</span><p>{t.noBookings}</p></div>}
           {myBookings && myBookings.length > 0 && (
-            <div className="booking-results" aria-live="polite">
+            <div className="booking-results" role="list" aria-live="polite">
               {myBookings.map((item) => {
                 const itemGround = grounds.find((candidate) => candidate.id === item.groundId);
                 const started = windowHasStarted({ ...item, capacity: 0, remainingSpaces: 0 });
                 return (
-                  <article className="booking-result" key={item.id}>
+                  <article className="booking-result" key={item.id} role="listitem">
                     <div className="booking-result-main">
                       <div className="booking-result-icon" aria-hidden="true">⌖</div>
                       <div>
-                        <h3>{itemGround?.name ?? item.groundId}</h3>
-                        <p>{formatDay(item.date)} <span>·</span> {formatTime(item.date, item.startTime)}–{formatTime(item.date, item.endTime)} IST</p>
-                        <p>{item.spaces} {item.spaces === 1 ? "space" : "spaces"} <span>·</span> {item.vehicle} <span>·</span> Ref. {item.id}</p>
+                        <h3>{itemGround ? localizedGroundName(itemGround, language, t) : item.groundId}</h3>
+                        <p>{formatDay(item.date, language)} <span>·</span> {formatTime(item.date, item.startTime, language)}–{formatTime(item.date, item.endTime, language)} IST</p>
+                        <p>{new Intl.NumberFormat(language === "ml" ? "ml-IN" : "en-IN").format(item.spaces)} {item.spaces === 1 ? t.bookingSpace : t.bookingSpaces} <span>·</span> {item.vehicle} <span>·</span> {t.bookingReference} {item.id}</p>
                       </div>
                     </div>
                     <div className="booking-result-action">
-                      <span className={`booking-status ${item.status}`}>{item.status === "confirmed" ? "Confirmed" : "Cancelled"}</span>
+                      <span className={`booking-status ${item.status}`} tabIndex={focusedBookingId === item.id ? -1 : undefined} ref={focusedBookingId === item.id ? bookingStatusRef : undefined}>{item.status === "confirmed" ? t.confirmed : t.cancelled}</span>
                       {item.status === "confirmed" && started ? (
-                        <span className="cancel-reason">Window started · cannot cancel</span>
+                        <span className="cancel-reason">{t.cancelStarted}</span>
                       ) : item.status === "confirmed" ? (
-                        <button className="cancel-button" type="button" disabled={cancellingId === item.id} onClick={() => {
+                        <button className="cancel-button" type="button" disabled={cancellingId === item.id} onClick={(event) => {
+                          cancellationTriggerRef.current = event.currentTarget;
                           setPendingCancellation(item);
                           setCancellationError("");
-                        }}>{cancellingId === item.id ? "Updating…" : "Cancel booking"}</button>
+                        }}>{cancellingId === item.id ? t.updating : t.cancelBooking}</button>
                       ) : null}
                     </div>
                   </article>
@@ -479,20 +603,39 @@ function App() {
               })}
             </div>
           )}
-          <div className="quiet-promise"><span className="promise-mark" aria-hidden="true">✳</span><p><strong>Made for meaningful moments.</strong> The details, taken care of — so you can be fully present.</p><span className="promise-flourish" aria-hidden="true">✺</span></div>
+          <div className="quiet-promise"><span className="promise-mark" aria-hidden="true">✳</span><p><strong>{t.madeForMoments}</strong> {t.promise}</p><span className="promise-flourish" aria-hidden="true">✺</span></div>
         </section>
       </main>
 
-      <footer className="footer"><a className="footer-brand" href="#top">TDB<span>.</span></a><p>A thoughtful beginning to every pilgrimage.</p><span>TRAVANCORE DEVASWOM BOARD <i>·</i> KERALA</span></footer>
+      <footer className="footer"><a className="footer-brand" href="#top" aria-label={t.home}>TDB<span>.</span></a><p>{t.footerTagline}</p><span>{t.footerBoard} <i>·</i> {t.footerRegion}</span></footer>
       {pendingCancellation && (
         <div className="dialog-backdrop">
-          <section className="cancel-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-dialog-title" aria-describedby="cancel-dialog-description" tabIndex={-1} ref={cancellationDialogRef}>
+          <section className="cancel-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-dialog-title" aria-describedby="cancel-dialog-description" tabIndex={-1} ref={cancellationDialogRef} onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setPendingCancellation(null);
+              return;
+            }
+            if (event.key !== "Tab") return;
+            const dialog = event.currentTarget;
+            const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+              event.preventDefault();
+              last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first?.focus();
+            }
+          }}>
             <span className="dialog-mark" aria-hidden="true">!</span>
-            <h2 id="cancel-dialog-title">Cancel this booking?</h2>
-            <p id="cancel-dialog-description">Your {pendingCancellation.spaces} {pendingCancellation.spaces === 1 ? "space" : "spaces"} at {grounds.find((item) => item.id === pendingCancellation.groundId)?.name} will be released.</p>
+            <h2 id="cancel-dialog-title">{t.cancelDialogTitle}</h2>
+            <p id="cancel-dialog-description">{(pendingCancellation.spaces === 1 ? t.cancelDialogOne : t.cancelDialogMany)
+              .replace("{count}", new Intl.NumberFormat(language === "ml" ? "ml-IN" : "en-IN").format(pendingCancellation.spaces))
+              .replace("{ground}", localizedGroundName(grounds.find((item) => item.id === pendingCancellation.groundId), language, t, pendingCancellation.groundId))}</p>
             <div className="dialog-actions">
-              <button className="keep-booking-button" type="button" onClick={() => setPendingCancellation(null)}>Keep booking</button>
-              <button className="confirm-cancel-button" type="button" onClick={() => void confirmCancellation()}>Yes, cancel booking</button>
+              <button className="keep-booking-button" type="button" onClick={() => setPendingCancellation(null)}>{t.keepBooking}</button>
+              <button className="confirm-cancel-button" type="button" onClick={() => void confirmCancellation()}>{t.confirmCancel}</button>
             </div>
           </section>
         </div>

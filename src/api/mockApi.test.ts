@@ -17,7 +17,7 @@ describe("mock parking API", () => {
       windowId: available!.id,
       date,
       name: "Anu",
-      phone: "9876543210",
+      phone: "5123456789",
       vehicle: "KL 01 AB 1234",
       spaces: 3,
     }, "attempt-success");
@@ -26,6 +26,43 @@ describe("mock parking API", () => {
     expect(refreshed.find((item) => item.id === available!.id)?.remainingSpaces).toBe(
       available!.remainingSpaces - 3,
     );
+  });
+
+  it("accepts mobile numbers starting with 5 through 9 and rejects prefixes 1 through 4", async () => {
+    configureMockApi({ latencyMs: [0, 0], failureRate: 0 });
+    const date = "2030-05-12";
+    const window = (await getWindows("sabarimala", date))[0];
+    const invalidRequest = {
+      groundId: "sabarimala",
+      windowId: window.id,
+      date,
+      name: "Anu",
+      phone: "4123456789",
+      vehicle: "KL 01 AB 1234",
+      spaces: 1,
+    };
+
+    await expect(createBooking(invalidRequest, "invalid-mobile")).rejects.toThrow("starting with 5 to 9");
+    await expect(getBookings("+91 5123456789")).resolves.toEqual([]);
+    for (const firstDigit of ["1", "2", "3", "4"]) {
+      await expect(getBookings(`${firstDigit}123456789`)).rejects.toThrow("starting with 5 to 9");
+    }
+  });
+
+  it("rejects visitor names containing digits or punctuation", async () => {
+    configureMockApi({ latencyMs: [0, 0], failureRate: 0 });
+    const date = "2030-05-12";
+    const window = (await getWindows("sabarimala", date))[0];
+
+    await expect(createBooking({
+      groundId: "sabarimala",
+      windowId: window.id,
+      date,
+      name: "John123",
+      phone: "9567542055",
+      vehicle: "KL 01 AB 1234",
+      spaces: 1,
+    }, "invalid-name")).rejects.toThrow("letters, spaces, and apostrophes");
   });
 
   it("rejects requests that exceed the remaining capacity", async () => {
