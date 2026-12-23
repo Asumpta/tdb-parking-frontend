@@ -2,30 +2,40 @@
 
 A React and TypeScript mock application for finding parking near pilgrimage grounds, booking a time window, and managing reservations for Travancore Devaswom Board pilgrim visits.
 
-## Run locally
+## Requirements
+
+- Node.js 20 or newer
+- npm
+
+## Start the app
 
 ```sh
 npm install
 npm run dev
 ```
 
-## Validate
+Vite prints the local URL in the terminal (usually `http://localhost:5173`). Open it in a browser. Press `Ctrl+C` in the terminal to stop the development server.
+
+The app uses an in-memory mock API with realistic latency and occasional failures; no backend or external service is required.
+
+## Run tests and build
 
 ```sh
 npm test
 npm run build
 ```
 
-The app uses an in-memory mock API with realistic latency and occasional failures; it does not require a backend.
+`npm test` runs the Vitest test suite once. `npm run build` runs the TypeScript check and creates the production build in `dist/`.
+
 The hero artwork is an original local SVG at `public/tdb-pilgrimage.svg`; no official logo or third-party photo is copied.
 
 ## Assessment branches
 
-- `TDB-1` — seeded parking windows and booking form
-- `TDB-2` — shareable ground/date filters and stale-response protection
-- `TDB-3` — safe booking submission with idempotent retries
-- `TDB-4` — phone-based booking lookup and cancellation
-- `TDB-5` — keyboard accessibility, focus management, and Malayalam
+- `p1-window-list` — seeded parking windows and booking form
+- `p2-shareable-filters` — shareable ground/date filters and stale-response protection
+- `p3-safe-submit` — safe booking submission with idempotent retries
+- `p4-my-bookings` — phone-based booking lookup and cancellation
+- `p5-accessibility-malayalam` — keyboard accessibility, focus management, and Malayalam
 
 ## Keyboard-only walkthrough
 
